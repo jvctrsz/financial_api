@@ -72,8 +72,9 @@
   "overrides": {
     "@hono/node-server": "1.19.13",
     "deepmerge-ts": "8.0.2",
-    "js-yaml": "5.2.2",
-    "multer": "2.3.0",
+    "effect": "3.22.6",
+    "js-yaml": "5.5.0",
+    "multer": "2.5.0",
     "mysql2": "3.24.4"
   },
   "jest": {

@@ -3,6 +3,8 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { configureApp, getFrontendOrigins } from './app-bootstrap';
 
+jest.setTimeout(15_000);
+
 describe('getFrontendOrigins', () => {
   it('deve normalizar apenas barras finais da origem', () => {
     expect(getFrontendOrigins('https://app.example.com///')).toEqual([

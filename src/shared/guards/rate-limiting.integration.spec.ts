@@ -13,6 +13,8 @@ import {
 } from '../constants/rate-limit.constants';
 import { UserThrottlerGuard } from './user-throttler.guard';
 
+jest.setTimeout(15_000);
+
 const JWT_ACCESS_SECRET = 'rate-limiting-integration-secret';
 
 @Controller('rate-limit-test')

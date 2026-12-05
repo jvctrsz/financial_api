@@ -126,10 +126,9 @@ npm run build
 npx prisma validate
 ```
 
-A suíte unitária atual possui 57 suites e 317 testes. O arquivo
-`test/app.e2e-spec.ts` ainda é o teste de exemplo do starter NestJS e espera uma rota
-`GET /` inexistente; portanto, `npm run test:e2e` não representa o contrato atual e
-permanece pendente de substituição por cenários E2E reais.
+A suíte unitária atual possui 58 suites e 328 testes. Ainda não há cenários E2E:
+`test/jest-e2e.json` e o script `npm run test:e2e` estão reservados para a suíte com
+Postgres real prevista no TODO (Etapa 9).
 
 O script `npm run lint` executa ESLint com `--fix` e pode modificar arquivos.
 
