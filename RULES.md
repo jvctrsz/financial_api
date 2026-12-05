@@ -1194,17 +1194,23 @@ model IdempotencyKey {
 
 **Problema que resolve:** proteger contra volume excessivo de requests — principalmente bugs de frontend (loop acidental), não abuso de terceiros, dado o perfil de uso pessoal do sistema.
 
-**Status:** implementado com a biblioteca oficial `@nestjs/throttler`, configurada globalmente via `ThrottlerModule.forRoot()` e `UserThrottlerGuard` como `APP_GUARD`.
+**Status:** implementado com a biblioteca oficial `@nestjs/throttler`, configurada globalmente via `ThrottlerModule.forRootAsync()` e `UserThrottlerGuard` como `APP_GUARD`.
 
-**Rastreamento:** rotas autenticadas usam `userId`, extraído do JWT pelo `UserThrottlerGuard`. Quando não existe JWT válido, o tracker usa o IP. `POST /auth/login` e `POST /auth/refresh` forçam rastreamento por IP, mesmo se a requisição trouxer Bearer token.
+**Rastreamento:** rotas autenticadas usam `userId`, extraído do JWT pelo `UserThrottlerGuard`. Quando não existe JWT válido, o tracker usa o IP. `POST /auth/register`, `POST /auth/login` e `POST /auth/refresh` forçam rastreamento por IP, mesmo se a requisição trouxer Bearer token.
+
+**IP do cliente:** a variável `TRUST_PROXY` define quantos proxies confiáveis existem na frente da API (Express `trust proxy`). Padrão `0` (usa o IP do socket, para não permitir `X-Forwarded-For` forjado). Na Vercel deve ser `1`.
 
 **Limites atuais, todos em janela de 60 segundos:**
 
 - fallback global: 100 requests;
 - rotas de leitura decoradas (`GET`): 300 requests;
 - rotas de escrita decoradas (`POST`, `PATCH` e `DELETE`): 30 requests;
-- `POST /auth/login` e `POST /auth/refresh`: 10 requests por IP.
+- `POST /auth/register`, `POST /auth/login` e `POST /auth/refresh`: 10 requests por IP.
 
-Os limites específicos são configurados por `@Throttle()` e sobrescrevem o fallback global. Rotas sem decorator específico, como registro e logout, permanecem no limite global.
+Os limites específicos são configurados por `@Throttle()` e sobrescrevem o fallback global. Rotas sem decorator específico, como logout, permanecem no limite global.
 
-**Armazenamento:** em memória (padrão da lib) é suficiente para o cenário atual de instância única. Caso a aplicação seja escalada para múltiplas instâncias no futuro, será necessário migrar para armazenamento compartilhado (ex: Redis via `@nest-lab/throttler-storage-redis`), pois o armazenamento em memória não é compartilhado entre instâncias diferentes.
+**Bloqueio de login por conta:** independente do IP, `LoginAttemptsService` conta falhas de login por email (normalizado com `trim().toLowerCase()`). Após 5 falhas, novas tentativas para esse email retornam `429` por 15 minutos contados da última falha, sem consultar o banco nem verificar a senha. Email inexistente conta igual a senha errada (sem enumeração). Login válido zera o contador. A chave no Redis é `login-failures:<sha256 do email>` — o email nunca é gravado em texto puro.
+
+**Armazenamento:** Redis via `@nest-lab/throttler-storage-redis`, usando o cliente único `RedisService` (`src/redis`). Obrigatório: a API não sobe sem `REDIS_URL`. Armazenamento em memória foi descartado porque na Vercel cada instância serverless teria contadores próprios. Se o Redis estiver indisponível, as requisições falham (fail-closed) em vez de passar sem limite.
+
+**Escopo do Redis:** o provedor atual (Redis Cloud Free) não tem TLS. Por isso o Redis guarda **apenas dados não sensíveis**: contadores de rate limit e falhas de login (chave com hash do email). Dados de segurança (ex.: versão de sessão) e dados financeiros (ex.: cache de relatórios) ficam no Postgres ou não são cacheados.

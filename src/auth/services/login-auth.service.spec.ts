@@ -1,9 +1,10 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { HttpException, UnauthorizedException } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../../prisma/prisma.service';
 import { hashToken } from '../utils/hash-token.util';
 import { makePrisma, makeUser, MockPrismaService } from './auth-test-utils';
 import { GenerateAuthTokensService } from './generate-auth-tokens.service';
+import { LoginAttemptsService } from './login-attempts.service';
 import { LoginAuthService } from './login-auth.service';
 
 describe('LoginAuthService', () => {
@@ -12,6 +13,13 @@ describe('LoginAuthService', () => {
     GenerateAuthTokensService,
     'generateTokens'
   >;
+  let loginAttemptsService: Record<
+    keyof Pick<
+      LoginAttemptsService,
+      'assertNotLocked' | 'registerFailure' | 'reset'
+    >,
+    jest.Mock
+  >;
   let service: LoginAuthService;
 
   beforeEach(() => {
@@ -19,9 +27,15 @@ describe('LoginAuthService', () => {
     generateAuthTokensService = {
       generateTokens: jest.fn(),
     };
+    loginAttemptsService = {
+      assertNotLocked: jest.fn(),
+      registerFailure: jest.fn(),
+      reset: jest.fn(),
+    };
     service = new LoginAuthService(
       prisma as unknown as PrismaService,
       generateAuthTokensService as GenerateAuthTokensService,
+      loginAttemptsService as unknown as LoginAttemptsService,
     );
   });
 
@@ -108,5 +122,55 @@ describe('LoginAuthService', () => {
         password: 'password-123',
       }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('deve zerar falhas apos login valido', async () => {
+    const passwordHash = await argon2.hash('password-123');
+
+    prisma.user.findUnique.mockResolvedValue(makeUser({ passwordHash }));
+    (generateAuthTokensService.generateTokens as jest.Mock).mockResolvedValue({
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+    });
+
+    await service.login({
+      email: 'user@example.com',
+      password: 'password-123',
+    });
+
+    expect(loginAttemptsService.reset).toHaveBeenCalledWith('user@example.com');
+    expect(loginAttemptsService.registerFailure).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['usuario inexistente', null],
+    ['senha errada', 'wrong-password'],
+  ])('deve registrar falha com %s', async (_, storedPassword) => {
+    prisma.user.findUnique.mockResolvedValue(
+      storedPassword
+        ? makeUser({ passwordHash: await argon2.hash(storedPassword) })
+        : null,
+    );
+
+    await expect(
+      service.login({ email: 'user@example.com', password: 'password-123' }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+
+    expect(loginAttemptsService.registerFailure).toHaveBeenCalledWith(
+      'user@example.com',
+    );
+    expect(loginAttemptsService.reset).not.toHaveBeenCalled();
+  });
+
+  it('deve bloquear conta travada sem consultar o banco', async () => {
+    loginAttemptsService.assertNotLocked.mockRejectedValue(
+      new HttpException('locked', 429),
+    );
+
+    await expect(
+      service.login({ email: 'user@example.com', password: 'password-123' }),
+    ).rejects.toMatchObject({ status: 429 });
+
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 });

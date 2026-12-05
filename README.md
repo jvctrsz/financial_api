@@ -61,6 +61,8 @@ Variáveis presentes no exemplo de ambiente:
 | `JWT_ACCESS_EXPIRES_IN` | Validade do access token; padrão `15m` |
 | `JWT_REFRESH_EXPIRES_IN` | Validade do JWT de refresh; padrão `7d`. O registro no banco expira em 7 dias |
 | `FRONTEND_URL` | Origem explícita permitida pelo CORS |
+| `REDIS_URL` | Obrigatória. Redis do rate limiting e do bloqueio de login (local: `redis://localhost:6379`; produção: Upstash, `rediss://...`) |
+| `TRUST_PROXY` | Quantidade de proxies confiáveis na frente da API; padrão `0`. Na Vercel use `1` |
 | `PORT` | Porta HTTP da API; padrão `3000` |
 
 ## Banco de dados
@@ -126,7 +128,7 @@ npm run build
 npx prisma validate
 ```
 
-A suíte unitária atual possui 58 suites e 328 testes. Ainda não há cenários E2E:
+A suíte unitária atual possui 60 suites e 346 testes (1 pulado sem Redis). Ainda não há cenários E2E:
 `test/jest-e2e.json` e o script `npm run test:e2e` estão reservados para a suíte com
 Postgres real prevista no TODO (Etapa 9).
 
@@ -139,11 +141,14 @@ Todos os limites usam janela de 60 segundos:
 - fallback global: 100 requests;
 - leituras decoradas: 300 requests;
 - escritas decoradas: 30 requests;
-- login e refresh: 10 requests por IP.
+- registro, login e refresh: 10 requests por IP;
+- login por conta: 5 falhas bloqueiam o email por 15 minutos.
 
-O armazenamento do rate limiting é local e em memória. Isso é adequado para uma única
-instância, mas os contadores não são compartilhados entre réplicas ou invocações
-serverless.
+Os contadores ficam no Redis (`REDIS_URL`), compartilhados entre réplicas e invocações
+serverless. Para desenvolvimento local: `docker compose up -d redis`.
+
+O teste de integração multi-instância só roda com Redis disponível:
+`REDIS_URL=redis://localhost:6379 npx jest rate-limiting.redis`.
 
 ## Estrutura
 
@@ -162,6 +167,7 @@ src/
   categories/
   cards/
   reports/
+  redis/             cliente Redis compartilhado
   shared/            helpers, constantes e guards transversais
 test/                 testes E2E
 ```
@@ -176,8 +182,7 @@ O repositório possui dois formatos de execução:
 - container persistente, usando `dockerfile` e `docker-compose.yml`;
 - função serverless na Vercel, usando `api/index.ts` e `vercel.json`.
 
-Antes de usar múltiplas instâncias ou serverless em produção, o armazenamento em memória
-do rate limiting deve ser revisto para um backend compartilhado.
+Em produção na Vercel, configure `REDIS_URL` (Upstash) e `TRUST_PROXY=1`.
 
 ## Processo de desenvolvimento
 

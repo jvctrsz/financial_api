@@ -26,6 +26,7 @@ export class AuthController {
   ) {}
 
   @Post('register')
+  @Throttle(AUTH_RATE_LIMIT)
   register(@Body() dto: RegisterDto) {
     return this.registerAuthService.register(dto);
   }

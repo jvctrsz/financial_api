@@ -23,6 +23,11 @@ export const WRITE_RATE_LIMIT = {
   },
 };
 
+export const LOGIN_LOCKOUT = {
+  maxFailures: 5,
+  windowSeconds: 15 * 60,
+};
+
 export const AUTH_RATE_LIMIT = {
   default: {
     limit: 10,
