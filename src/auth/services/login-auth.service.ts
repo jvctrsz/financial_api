@@ -5,21 +5,25 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { LoginDto } from '../dto/login.dto';
 import { hashToken } from '../utils/hash-token.util';
 import { GenerateAuthTokensService } from './generate-auth-tokens.service';
+import { LoginAttemptsService } from './login-attempts.service';
 
 @Injectable()
 export class LoginAuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly generateAuthTokensService: GenerateAuthTokensService,
+    private readonly loginAttemptsService: LoginAttemptsService,
   ) {}
 
   login = async (dto: LoginDto) => {
+    await this.loginAttemptsService.assertNotLocked(dto.email);
+
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
     });
 
     if (!user) {
-      throw this.invalidCredentialsError();
+      throw await this.rejectInvalidCredentials(dto.email);
     }
 
     const isPasswordValid = await argon2.verify(
@@ -28,8 +32,10 @@ export class LoginAuthService {
     );
 
     if (!isPasswordValid) {
-      throw this.invalidCredentialsError();
+      throw await this.rejectInvalidCredentials(dto.email);
     }
+
+    await this.loginAttemptsService.reset(dto.email);
 
     const tokens = await this.generateAuthTokensService.generateTokens(user);
 
@@ -44,6 +50,9 @@ export class LoginAuthService {
     return tokens;
   };
 
-  private invalidCredentialsError = () =>
-    new UnauthorizedException('Credenciais invalidas.');
+  private rejectInvalidCredentials = async (email: string) => {
+    await this.loginAttemptsService.registerFailure(email);
+
+    return new UnauthorizedException('Credenciais invalidas.');
+  };
 }

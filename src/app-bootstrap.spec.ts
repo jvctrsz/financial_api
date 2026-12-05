@@ -1,7 +1,11 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { configureApp, getFrontendOrigins } from './app-bootstrap';
+import {
+  configureApp,
+  getFrontendOrigins,
+  getTrustProxyHops,
+} from './app-bootstrap';
 
 jest.setTimeout(15_000);
 
@@ -14,9 +18,7 @@ describe('getFrontendOrigins', () => {
 
   it('deve aceitar uma lista explicita de origens', () => {
     expect(
-      getFrontendOrigins(
-        'http://localhost:5173/, https://app.example.com///',
-      ),
+      getFrontendOrigins('http://localhost:5173/, https://app.example.com///'),
     ).toEqual(['http://localhost:5173', 'https://app.example.com']);
   });
 
@@ -66,5 +68,59 @@ describe('configureApp CORS', () => {
         process.env.FRONTEND_URL = previousFrontendUrl;
       }
     }
+  });
+});
+
+describe('getTrustProxyHops', () => {
+  it('deve desligar trust proxy quando ausente', () => {
+    expect(getTrustProxyHops(undefined)).toBe(0);
+  });
+
+  it('deve aceitar quantidade de proxies', () => {
+    expect(getTrustProxyHops('1')).toBe(1);
+  });
+
+  it.each(['-1', '1.5', 'true'])('deve rejeitar valor invalido %s', (value) => {
+    expect(() => getTrustProxyHops(value)).toThrow(
+      'TRUST_PROXY must be a non-negative integer',
+    );
+  });
+});
+
+describe('configureApp trust proxy', () => {
+  let app: INestApplication;
+  const previousEnv = { ...process.env };
+
+  afterEach(async () => {
+    await app?.close();
+    process.env = { ...previousEnv };
+  });
+
+  const requestIp = async (trustProxy: string) => {
+    process.env.FRONTEND_URL = 'https://app.example.com';
+    process.env.TRUST_PROXY = trustProxy;
+    const testingModule = await Test.createTestingModule({}).compile();
+    app = testingModule.createNestApplication();
+    configureApp(app);
+    app.use(
+      '/ip',
+      (req: { ip: string }, res: { json: (body: unknown) => void }) =>
+        res.json({ ip: req.ip }),
+    );
+    await app.init();
+
+    const response = await request(app.getHttpServer())
+      .get('/ip')
+      .set('X-Forwarded-For', '203.0.113.7');
+
+    return (response.body as { ip: string }).ip;
+  };
+
+  it('deve ignorar X-Forwarded-For sem proxy confiavel', async () => {
+    expect(await requestIp('0')).not.toBe('203.0.113.7');
+  });
+
+  it('deve usar X-Forwarded-For com um proxy confiavel', async () => {
+    expect(await requestIp('1')).toBe('203.0.113.7');
   });
 });
