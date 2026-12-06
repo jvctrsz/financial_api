@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -26,14 +27,20 @@ export class UpdateUserService {
 
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true },
+      select: { id: true, email: true, passwordHash: true },
     });
 
     if (!user) {
       throw new NotFoundException('Usuário não encontrado.');
     }
 
-    if (hasEmail && dto.email !== user.email) {
+    const isEmailChanging = hasEmail && dto.email !== user.email;
+
+    if (isEmailChanging || hasPassword) {
+      await this.assertCurrentPassword(user.passwordHash, dto.currentPassword);
+    }
+
+    if (isEmailChanging) {
       const emailOwner = await this.prisma.user.findUnique({
         where: { email: dto.email },
         select: { id: true },
@@ -48,14 +55,40 @@ export class UpdateUserService {
       ? await argon2.hash(dto.password as string)
       : undefined;
 
-    return this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        ...(hasName ? { name: dto.name } : {}),
-        ...(hasEmail ? { email: dto.email } : {}),
-        ...(passwordHash ? { passwordHash } : {}),
-      },
-      select: userPublicSelect,
+    return this.prisma.$transaction(async (tx) => {
+      if (passwordHash) {
+        await tx.refreshToken.updateMany({
+          where: { userId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+
+      return tx.user.update({
+        where: { id: userId },
+        data: {
+          ...(hasName ? { name: dto.name } : {}),
+          ...(hasEmail ? { email: dto.email } : {}),
+          ...(passwordHash
+            ? { passwordHash, tokenVersion: { increment: 1 } }
+            : {}),
+        },
+        select: userPublicSelect,
+      });
     });
+  };
+
+  private assertCurrentPassword = async (
+    passwordHash: string,
+    currentPassword?: string,
+  ) => {
+    if (!currentPassword) {
+      throw new BadRequestException(
+        'Informe a senha atual para alterar email ou senha.',
+      );
+    }
+
+    if (!(await argon2.verify(passwordHash, currentPassword))) {
+      throw new ForbiddenException('Senha atual incorreta.');
+    }
   };
 }

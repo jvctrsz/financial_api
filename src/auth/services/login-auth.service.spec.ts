@@ -7,6 +7,12 @@ import { GenerateAuthTokensService } from './generate-auth-tokens.service';
 import { LoginAttemptsService } from './login-attempts.service';
 import { LoginAuthService } from './login-auth.service';
 
+jest.mock('argon2', () => {
+  const actual = jest.requireActual<typeof import('argon2')>('argon2');
+
+  return { ...actual, verify: jest.fn(actual.verify) };
+});
+
 describe('LoginAuthService', () => {
   const refreshTokenExpiresAt = new Date('2026-12-13T00:00:00.000Z');
   let prisma: MockPrismaService;
@@ -180,5 +186,18 @@ describe('LoginAuthService', () => {
     ).rejects.toMatchObject({ status: 429 });
 
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('deve verificar hash dummy quando o usuario nao existe', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+
+    await expect(
+      service.login({ email: 'missing@example.com', password: 'password-123' }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+
+    expect(argon2.verify).toHaveBeenCalledWith(
+      expect.any(String),
+      'password-123',
+    );
   });
 });
