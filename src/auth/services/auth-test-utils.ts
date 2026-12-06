@@ -5,10 +5,13 @@ export type MockPrismaService = {
   user: {
     create: jest.Mock;
     findUnique: jest.Mock;
+    findUniqueOrThrow: jest.Mock;
   };
   refreshToken: {
     create: jest.Mock;
+    deleteMany: jest.Mock;
     findFirst: jest.Mock;
+    findUnique: jest.Mock;
     update: jest.Mock;
     updateMany: jest.Mock;
   };
@@ -19,6 +22,7 @@ export const makeUser = (overrides: Partial<User> = {}): User => ({
   name: 'User One',
   email: 'user@example.com',
   passwordHash: 'hashed-password',
+  tokenVersion: 0,
   createdAt: new Date('2026-06-13T00:00:00.000Z'),
   updatedAt: new Date('2026-06-13T00:00:00.000Z'),
   ...overrides,
@@ -30,10 +34,13 @@ export const makePrisma = (): MockPrismaService => {
     user: {
       create: jest.fn(),
       findUnique: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
     },
     refreshToken: {
       create: jest.fn(),
+      deleteMany: jest.fn(),
       findFirst: jest.fn(),
+      findUnique: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
     },

@@ -18,11 +18,13 @@ import { TransactionsModule } from './transactions/transactions.module';
 import { UsersModule } from './users/users.module';
 import { GLOBAL_RATE_LIMIT } from './shared/constants/rate-limit.constants';
 import { UserThrottlerGuard } from './shared/guards/user-throttler.guard';
+import { validateEnv } from './shared/config/validate-env';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      validate: validateEnv,
     }),
     ThrottlerModule.forRootAsync({
       imports: [RedisModule],
