@@ -7,12 +7,11 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { Request } from 'express';
 import { JwtGuard } from '../auth/guards/jwt.guard';
+import { CurrentUserId } from '../shared/decorators/current-user-id.decorator';
 import {
   READ_RATE_LIMIT,
   WRITE_RATE_LIMIT,
@@ -23,13 +22,6 @@ import { CreateAsideExpenseService } from './services/create-aside-expense.servi
 import { DeleteAsideExpenseService } from './services/delete-aside-expense.service';
 import { FindAllAsideExpensesService } from './services/find-all-aside-expenses.service';
 import { FinishAsideExpenseService } from './services/finish-aside-expense.service';
-
-type AuthenticatedRequest = Request & {
-  user: {
-    id: string;
-    email: string;
-  };
-};
 
 @UseGuards(JwtGuard)
 @Controller('aside-expenses')
@@ -43,32 +35,24 @@ export class AsideExpensesController {
 
   @Post()
   @Throttle(WRITE_RATE_LIMIT)
-  create(
-    @Req() request: AuthenticatedRequest,
-    @Body() dto: CreateAsideExpenseDto,
-  ) {
-    return this.createAsideExpenseService.createAsideExpense(
-      request.user.id,
-      dto,
-    );
+  create(@CurrentUserId() userId: string, @Body() dto: CreateAsideExpenseDto) {
+    return this.createAsideExpenseService.createAsideExpense(userId, dto);
   }
 
   @Get()
   @Throttle(READ_RATE_LIMIT)
-  findAll(@Req() request: AuthenticatedRequest) {
-    return this.findAllAsideExpensesService.findAllAsideExpenses(
-      request.user.id,
-    );
+  findAll(@CurrentUserId() userId: string) {
+    return this.findAllAsideExpensesService.findAllAsideExpenses(userId);
   }
 
   @Delete(':id')
   @Throttle(WRITE_RATE_LIMIT)
   delete(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUserId() userId: string,
     @Param('id', ParseUUIDPipe) asideExpenseId: string,
   ) {
     return this.deleteAsideExpenseService.deleteAsideExpense(
-      request.user.id,
+      userId,
       asideExpenseId,
     );
   }
@@ -76,12 +60,12 @@ export class AsideExpensesController {
   @Patch(':id/finish')
   @Throttle(WRITE_RATE_LIMIT)
   finish(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUserId() userId: string,
     @Param('id', ParseUUIDPipe) asideExpenseId: string,
     @Body() dto: FinishAsideExpenseDto,
   ) {
     return this.finishAsideExpenseService.finishAsideExpense(
-      request.user.id,
+      userId,
       asideExpenseId,
       dto,
     );

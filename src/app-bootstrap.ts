@@ -1,6 +1,7 @@
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { PrismaExceptionFilter } from './shared/filters/prisma-exception.filter';
 
@@ -29,6 +30,7 @@ export const getTrustProxyHops = (trustProxy = process.env.TRUST_PROXY) => {
 
 export const configureApp = (app: INestApplication) => {
   (app as NestExpressApplication).set('trust proxy', getTrustProxyHops());
+  app.use(helmet());
   app.use(cookieParser());
   app.enableCors({
     origin: getFrontendOrigins(),

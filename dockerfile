@@ -1,12 +1,20 @@
-FROM node:24
+FROM node:24-slim AS base
 WORKDIR /app
-COPY package*.json ./
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends openssl \
+  && rm -rf /var/lib/apt/lists/*
+COPY package*.json prisma.config.ts ./
 COPY prisma ./prisma
-COPY prisma.config.ts ./
 
+FROM base AS build
 RUN npm ci
 COPY . .
-
 RUN npm run build
 
-CMD ["npm", "run", "start:prod"]
+FROM base AS runtime
+ENV NODE_ENV=production
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --from=build /app/dist ./dist
+USER node
+EXPOSE 3000
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/src/main"]
