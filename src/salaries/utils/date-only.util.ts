@@ -1,7 +1,18 @@
-export const parseDateOnly = (value: string): Date => {
-  const [year, month, day] = value.split('-').map(Number);
+import { BadRequestException } from '@nestjs/common';
 
-  return new Date(Date.UTC(year, month - 1, day));
+export const parseDateOnly = (value: string): Date => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const date = match
+    ? new Date(Date.UTC(+match[1], +match[2] - 1, +match[3]))
+    : null;
+
+  if (!date || date.toISOString().slice(0, 10) !== value) {
+    throw new BadRequestException(
+      'Informe uma data válida no formato YYYY-MM-DD.',
+    );
+  }
+
+  return date;
 };
 
 export const firstDayOfUtcMonth = (date: Date): Date =>

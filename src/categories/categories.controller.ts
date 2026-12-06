@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
   Req,
   UseGuards,
@@ -52,7 +53,7 @@ export class CategoriesController {
   @Throttle(WRITE_RATE_LIMIT)
   delete(
     @Req() request: AuthenticatedRequest,
-    @Param('id') categoryId: string,
+    @Param('id', ParseUUIDPipe) categoryId: string,
   ) {
     return this.deleteCategoryService.deleteCategory(
       request.user.id,

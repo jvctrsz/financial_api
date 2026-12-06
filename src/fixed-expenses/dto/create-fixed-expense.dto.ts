@@ -10,16 +10,24 @@ import {
   IsString,
   IsUUID,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
+import {
+  MAX_MONEY_AMOUNT,
+  MAX_NAME_LENGTH,
+  MONEY_DECIMALS,
+} from '../../shared/constants/validation.constants';
 
 export class CreateFixedExpenseDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(MAX_NAME_LENGTH)
   name: string;
 
-  @IsNumber()
+  @IsNumber(MONEY_DECIMALS)
   @Min(0.01)
+  @Max(MAX_MONEY_AMOUNT)
   amount: number;
 
   @IsUUID()

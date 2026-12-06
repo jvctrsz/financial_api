@@ -55,13 +55,19 @@ describe('CreateInstallmentExpenseService', () => {
     prisma.card.findFirst.mockResolvedValue(card);
     prisma.installmentExpense.create.mockResolvedValue(installmentExpense);
     prisma.salaryPeriod.findFirst.mockResolvedValue(period);
-    prisma.transaction.create.mockImplementation(({ data }) =>
-      Promise.resolve({
-        id: `transaction-${prisma.transaction.create.mock.calls.length}`,
-        ...data,
-      }),
-    );
+    prisma.salaryPeriod.findMany.mockResolvedValue([]);
+    prisma.transaction.createMany.mockResolvedValue({ count: 0 });
   });
+
+  const created = (): Record<string, unknown>[] =>
+    (
+      prisma.transaction.createMany.mock.calls as [
+        { data: Record<string, unknown>[] },
+      ][]
+    ).flatMap(([{ data }]) => data);
+
+  const mockFuturePeriods = (...periods: (typeof period)[]) =>
+    prisma.salaryPeriod.findMany.mockResolvedValue(periods);
 
   afterEach(() => {
     jest.useRealTimers();
@@ -97,7 +103,7 @@ describe('CreateInstallmentExpenseService', () => {
         deletedAt: null,
       },
     });
-    expect(prisma.transaction.create).toHaveBeenCalledTimes(3);
+    expect(created()).toHaveLength(3);
   });
 
   it('deve preservar o dia real da purchaseDate ao avancar as parcelas', async () => {
@@ -111,20 +117,20 @@ describe('CreateInstallmentExpenseService', () => {
       categoryId: 'category-1',
     });
 
-    expect(prisma.transaction.create).toHaveBeenNthCalledWith(1, {
-      data: expect.objectContaining({
+    expect(created()[0]).toEqual(
+      expect.objectContaining({
         type: TransactionType.DEBIT,
         cardId: null,
         transactionDate: new Date('2025-07-07T00:00:00.000Z'),
         billingDate: new Date('2025-07-07T00:00:00.000Z'),
       }),
-    });
-    expect(prisma.transaction.create).toHaveBeenNthCalledWith(2, {
-      data: expect.objectContaining({
+    );
+    expect(created()[1]).toEqual(
+      expect.objectContaining({
         transactionDate: new Date('2025-08-07T00:00:00.000Z'),
         billingDate: new Date('2025-08-07T00:00:00.000Z'),
       }),
-    });
+    );
   });
 
   it('deve gerar descricoes e preencher installmentExpenseId nas parcelas', async () => {
@@ -139,18 +145,18 @@ describe('CreateInstallmentExpenseService', () => {
       cardId: 'card-1',
     });
 
-    expect(prisma.transaction.create).toHaveBeenNthCalledWith(1, {
-      data: expect.objectContaining({
+    expect(created()[0]).toEqual(
+      expect.objectContaining({
         installmentExpenseId: 'installment-expense-1',
         description: 'Notebook — Parcela 1/2',
       }),
-    });
-    expect(prisma.transaction.create).toHaveBeenNthCalledWith(2, {
-      data: expect.objectContaining({
+    );
+    expect(created()[1]).toEqual(
+      expect.objectContaining({
         installmentExpenseId: 'installment-expense-1',
         description: 'Notebook — Parcela 2/2',
       }),
-    });
+    );
   });
 
   it('com cadastro apos fechamento do cartao deve gerar billingDate no mes seguinte', async () => {
@@ -165,14 +171,14 @@ describe('CreateInstallmentExpenseService', () => {
       cardId: 'card-1',
     });
 
-    expect(prisma.transaction.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
+    expect(created()[0]).toEqual(
+      expect.objectContaining({
         type: TransactionType.CREDIT,
         cardId: 'card-1',
         transactionDate: new Date('2025-07-07T00:00:00.000Z'),
         billingDate: new Date('2025-08-01T00:00:00.000Z'),
       }),
-    });
+    );
   });
 
   it('paymentMethod CREDIT_CARD com cardId informado deve gerar parcelas CREDIT com o cartao informado', async () => {
@@ -193,18 +199,18 @@ describe('CreateInstallmentExpenseService', () => {
         userId: 'user-1',
       },
     });
-    expect(prisma.transaction.create).toHaveBeenNthCalledWith(1, {
-      data: expect.objectContaining({
+    expect(created()[0]).toEqual(
+      expect.objectContaining({
         type: TransactionType.CREDIT,
         cardId: 'card-1',
       }),
-    });
-    expect(prisma.transaction.create).toHaveBeenNthCalledWith(2, {
-      data: expect.objectContaining({
+    );
+    expect(created()[1]).toEqual(
+      expect.objectContaining({
         type: TransactionType.CREDIT,
         cardId: 'card-1',
       }),
-    });
+    );
   });
 
   it('paymentMethod CREDIT_CARD sem cardId deve resolver o cartao padrao do usuario', async () => {
@@ -230,12 +236,12 @@ describe('CreateInstallmentExpenseService', () => {
         paymentMethod: InstallmentPaymentMethod.CREDIT_CARD,
       }),
     });
-    expect(prisma.transaction.create).toHaveBeenNthCalledWith(1, {
-      data: expect.objectContaining({
+    expect(created()[0]).toEqual(
+      expect.objectContaining({
         type: TransactionType.CREDIT,
         cardId: 'card-1',
       }),
-    });
+    );
   });
 
   it('paymentMethod CREDIT_CARD sem cardId e sem cartao padrao deve rejeitar sem criar parcelas', async () => {
@@ -257,7 +263,7 @@ describe('CreateInstallmentExpenseService', () => {
 
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(prisma.installmentExpense.create).not.toHaveBeenCalled();
-    expect(prisma.transaction.create).not.toHaveBeenCalled();
+    expect(prisma.transaction.createMany).not.toHaveBeenCalled();
   });
 
   it('paymentMethod BOLETO deve gerar parcelas DEBIT sem cartao e com billingDate igual ao baseDate', async () => {
@@ -278,22 +284,22 @@ describe('CreateInstallmentExpenseService', () => {
         paymentMethod: InstallmentPaymentMethod.BOLETO,
       }),
     });
-    expect(prisma.transaction.create).toHaveBeenNthCalledWith(1, {
-      data: expect.objectContaining({
+    expect(created()[0]).toEqual(
+      expect.objectContaining({
         type: TransactionType.DEBIT,
         cardId: null,
         transactionDate: new Date('2025-07-07T00:00:00.000Z'),
         billingDate: new Date('2025-07-07T00:00:00.000Z'),
       }),
-    });
-    expect(prisma.transaction.create).toHaveBeenNthCalledWith(2, {
-      data: expect.objectContaining({
+    );
+    expect(created()[1]).toEqual(
+      expect.objectContaining({
         type: TransactionType.DEBIT,
         cardId: null,
         transactionDate: new Date('2025-08-07T00:00:00.000Z'),
         billingDate: new Date('2025-08-07T00:00:00.000Z'),
       }),
-    });
+    );
   });
 
   it('paymentMethod BOLETO com cardId informado deve rejeitar sem criar parcelas', async () => {
@@ -313,7 +319,7 @@ describe('CreateInstallmentExpenseService', () => {
     expect(prisma.card.findFirst).not.toHaveBeenCalled();
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(prisma.installmentExpense.create).not.toHaveBeenCalled();
-    expect(prisma.transaction.create).not.toHaveBeenCalled();
+    expect(prisma.transaction.createMany).not.toHaveBeenCalled();
   });
 
   it('deve resolver periodId da parcela 0 pelo intervalo do SalaryPeriod usando baseDate como ancora', async () => {
@@ -347,11 +353,11 @@ describe('CreateInstallmentExpenseService', () => {
       },
       orderBy: { startedAt: 'desc' },
     });
-    expect(prisma.transaction.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
+    expect(created()[0]).toEqual(
+      expect.objectContaining({
         periodId: 'period-1',
       }),
-    });
+    );
   });
 
   it('deve resolver periodId das parcelas futuras pelo referenceMonth exato do baseDate', async () => {
@@ -361,10 +367,7 @@ describe('CreateInstallmentExpenseService', () => {
       referenceMonth: new Date('2025-08-01T00:00:00.000Z'),
     };
 
-    prisma.salaryPeriod.findFirst
-      .mockReset()
-      .mockResolvedValueOnce(period)
-      .mockResolvedValueOnce(augustPeriod);
+    mockFuturePeriods(augustPeriod);
 
     await service.createInstallmentExpense('user-1', {
       description: 'Curso',
@@ -377,26 +380,23 @@ describe('CreateInstallmentExpenseService', () => {
       cardId: 'card-1',
     });
 
-    expect(prisma.salaryPeriod.findFirst).toHaveBeenNthCalledWith(2, {
+    expect(prisma.salaryPeriod.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.salaryPeriod.findMany).toHaveBeenCalledWith({
       where: {
         userId: 'user-1',
-        referenceMonth: new Date('2025-08-01T00:00:00.000Z'),
+        referenceMonth: { in: [new Date('2025-08-01T00:00:00.000Z')] },
       },
+      select: { id: true, referenceMonth: true },
     });
-    expect(prisma.transaction.create).toHaveBeenNthCalledWith(2, {
-      data: expect.objectContaining({
+    expect(created()[1]).toEqual(
+      expect.objectContaining({
         transactionDate: new Date('2025-08-07T00:00:00.000Z'),
         periodId: 'period-august',
       }),
-    });
+    );
   });
 
   it('deve permitir parcelas futuras orfas quando nao houver SalaryPeriod do mes exato', async () => {
-    prisma.salaryPeriod.findFirst
-      .mockReset()
-      .mockResolvedValueOnce(period)
-      .mockResolvedValueOnce(null);
-
     await service.createInstallmentExpense('user-1', {
       description: 'Curso',
       totalAmount: 600,
@@ -408,16 +408,16 @@ describe('CreateInstallmentExpenseService', () => {
       cardId: 'card-1',
     });
 
-    expect(prisma.transaction.create).toHaveBeenNthCalledWith(1, {
-      data: expect.objectContaining({
+    expect(created()[0]).toEqual(
+      expect.objectContaining({
         periodId: 'period-1',
       }),
-    });
-    expect(prisma.transaction.create).toHaveBeenNthCalledWith(2, {
-      data: expect.objectContaining({
+    );
+    expect(created()[1]).toEqual(
+      expect.objectContaining({
         periodId: null,
       }),
-    });
+    );
   });
 
   it('nao deve colocar todas as parcelas futuras no periodo da parcela 0 quando existirem periodos futuros', async () => {
@@ -432,11 +432,7 @@ describe('CreateInstallmentExpenseService', () => {
       referenceMonth: new Date('2025-09-01T00:00:00.000Z'),
     };
 
-    prisma.salaryPeriod.findFirst
-      .mockReset()
-      .mockResolvedValueOnce(period)
-      .mockResolvedValueOnce(augustPeriod)
-      .mockResolvedValueOnce(septemberPeriod);
+    mockFuturePeriods(septemberPeriod, augustPeriod);
 
     await service.createInstallmentExpense('user-1', {
       description: 'Notebook',
@@ -449,21 +445,21 @@ describe('CreateInstallmentExpenseService', () => {
       cardId: 'card-1',
     });
 
-    expect(prisma.transaction.create).toHaveBeenNthCalledWith(1, {
-      data: expect.objectContaining({
+    expect(created()[0]).toEqual(
+      expect.objectContaining({
         periodId: 'period-1',
       }),
-    });
-    expect(prisma.transaction.create).toHaveBeenNthCalledWith(2, {
-      data: expect.objectContaining({
+    );
+    expect(created()[1]).toEqual(
+      expect.objectContaining({
         periodId: 'period-august',
       }),
-    });
-    expect(prisma.transaction.create).toHaveBeenNthCalledWith(3, {
-      data: expect.objectContaining({
+    );
+    expect(created()[2]).toEqual(
+      expect.objectContaining({
         periodId: 'period-september',
       }),
-    });
+    );
   });
 
   it('deve importar a primeira parcela com periodId null quando nao existir SalaryPeriod para purchaseDate', async () => {
@@ -480,13 +476,13 @@ describe('CreateInstallmentExpenseService', () => {
       cardId: 'card-1',
     });
 
-    expect(prisma.transaction.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
+    expect(created()[0]).toEqual(
+      expect.objectContaining({
         transactionDate: new Date('2025-07-07T00:00:00.000Z'),
         periodId: null,
         installmentNumber: 1,
       }),
-    });
+    );
   });
 
   it('deve rejeitar categoryId inexistente, raiz, de outro usuario ou soft-deletada', async () => {
@@ -589,8 +585,8 @@ describe('CreateInstallmentExpenseService', () => {
       }),
     });
 
-    const amountsInCents = prisma.transaction.create.mock.calls.map(
-      ([{ data }]) => Math.round(Number(data.amount) * 100),
+    const amountsInCents = created().map((data) =>
+      Math.round(Number(data.amount) * 100),
     );
 
     expect(amountsInCents).toEqual([7120, ...Array(9).fill(7115)]);
@@ -608,8 +604,8 @@ describe('CreateInstallmentExpenseService', () => {
       categoryId: 'category-1',
     });
 
-    const amountsInCents = prisma.transaction.create.mock.calls.map(
-      ([{ data }]) => Math.round(Number(data.amount) * 100),
+    const amountsInCents = created().map((data) =>
+      Math.round(Number(data.amount) * 100),
     );
 
     expect(amountsInCents).toEqual([3334, 3333, 3333]);
@@ -619,24 +615,18 @@ describe('CreateInstallmentExpenseService', () => {
     jest.setSystemTime(new Date('2026-09-07T12:00:00.000Z'));
     prisma.card.findFirst.mockResolvedValue({ ...card, closingDay: 6 });
 
-    const periodsByMonth: Record<string, { id: string } | null> = {
-      '2026-05-01': { id: 'period-may' },
-      '2026-06-01': null,
-      '2026-07-01': { id: 'period-july' },
-      '2026-08-01': null,
-      '2026-09-01': { id: 'period-september' },
-      '2026-10-01': null,
-      '2026-11-01': null,
-    };
-
-    prisma.salaryPeriod.findFirst.mockImplementation(({ where }) => {
-      if (where.referenceMonth) {
-        const month = (where.referenceMonth as Date).toISOString().slice(0, 10);
-        return Promise.resolve(periodsByMonth[month] ?? null);
-      }
-
-      return Promise.resolve({ id: 'period-april' });
-    });
+    prisma.salaryPeriod.findFirst.mockResolvedValue({ id: 'period-april' });
+    mockFuturePeriods(
+      ...[
+        ['period-may', '2026-05-01'],
+        ['period-july', '2026-07-01'],
+        ['period-september', '2026-09-01'],
+      ].map(([id, month]) => ({
+        ...period,
+        id,
+        referenceMonth: new Date(`${month}T00:00:00.000Z`),
+      })),
+    );
 
     await service.createInstallmentExpense('user-1', {
       description: 'Notebook',
@@ -655,7 +645,7 @@ describe('CreateInstallmentExpenseService', () => {
         startMonth: new Date('2026-04-01T00:00:00.000Z'),
       }),
     });
-    expect(prisma.transaction.create).toHaveBeenCalledTimes(8);
+    expect(created()).toHaveLength(8);
 
     const expected = [
       ['2026-04-20', '2026-05-01', 'period-april', 1],
@@ -670,14 +660,14 @@ describe('CreateInstallmentExpenseService', () => {
 
     expected.forEach(
       ([transactionDate, billingDate, periodId, installmentNumber], index) => {
-        expect(prisma.transaction.create).toHaveBeenNthCalledWith(index + 1, {
-          data: expect.objectContaining({
+        expect(created()[index]).toEqual(
+          expect.objectContaining({
             transactionDate: new Date(`${transactionDate}T00:00:00.000Z`),
             billingDate: new Date(`${billingDate}T00:00:00.000Z`),
             periodId,
             installmentNumber,
           }),
-        });
+        );
       },
     );
   });
@@ -705,14 +695,14 @@ describe('CreateInstallmentExpenseService', () => {
 
       ['2026-04-20', '2026-05-20', '2026-06-20'].forEach(
         (transactionDate, index) => {
-          expect(prisma.transaction.create).toHaveBeenNthCalledWith(index + 1, {
-            data: expect.objectContaining({
+          expect(created()[index]).toEqual(
+            expect.objectContaining({
               transactionDate: new Date(`${transactionDate}T00:00:00.000Z`),
               billingDate: new Date(
                 `${expectedBillingDates[index]}T00:00:00.000Z`,
               ),
             }),
-          });
+          );
         },
       );
     },
@@ -733,12 +723,12 @@ describe('CreateInstallmentExpenseService', () => {
 
     ['2026-01-31', '2026-02-28', '2026-03-31'].forEach(
       (transactionDate, index) => {
-        expect(prisma.transaction.create).toHaveBeenNthCalledWith(index + 1, {
-          data: expect.objectContaining({
+        expect(created()[index]).toEqual(
+          expect.objectContaining({
             transactionDate: new Date(`${transactionDate}T00:00:00.000Z`),
             billingDate: new Date(`${transactionDate}T00:00:00.000Z`),
           }),
-        });
+        );
       },
     );
   });

@@ -1,4 +1,12 @@
-import { Controller, Get, Param, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Request } from 'express';
 import { JwtGuard } from '../auth/guards/jwt.guard';
@@ -34,7 +42,7 @@ export class ReportsController {
   @Get('period/:periodId')
   findPeriodReport(
     @Req() request: AuthenticatedRequest,
-    @Param('periodId') periodId: string,
+    @Param('periodId', ParseUUIDPipe) periodId: string,
   ) {
     return this.findPeriodReportService.findPeriodReport(
       request.user.id,
