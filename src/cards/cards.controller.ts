@@ -7,12 +7,11 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { Request } from 'express';
 import { JwtGuard } from '../auth/guards/jwt.guard';
+import { CurrentUserId } from '../shared/decorators/current-user-id.decorator';
 import {
   READ_RATE_LIMIT,
   WRITE_RATE_LIMIT,
@@ -24,13 +23,6 @@ import { DeleteCardService } from './services/delete-card.service';
 import { FindAllCardsService } from './services/find-all-cards.service';
 import { UpdateCardService } from './services/update-card.service';
 import { ChangeDefaultCardService } from './services/change-default-card.service';
-
-type AuthenticatedRequest = Request & {
-  user: {
-    id: string;
-    email: string;
-  };
-};
 
 @UseGuards(JwtGuard)
 @Controller('cards')
@@ -45,44 +37,41 @@ export class CardsController {
 
   @Post()
   @Throttle(WRITE_RATE_LIMIT)
-  create(@Req() request: AuthenticatedRequest, @Body() dto: CreateCardDto) {
-    return this.createCardService.createCard(request.user.id, dto);
+  create(@CurrentUserId() userId: string, @Body() dto: CreateCardDto) {
+    return this.createCardService.createCard(userId, dto);
   }
 
   @Get()
   @Throttle(READ_RATE_LIMIT)
-  findAll(@Req() request: AuthenticatedRequest) {
-    return this.findAllCardsService.findAllCards(request.user.id);
+  findAll(@CurrentUserId() userId: string) {
+    return this.findAllCardsService.findAllCards(userId);
   }
 
   @Patch(':id')
   @Throttle(WRITE_RATE_LIMIT)
   update(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUserId() userId: string,
     @Param('id', ParseUUIDPipe) cardId: string,
     @Body() dto: UpdateCardDto,
   ) {
-    return this.updateCardService.updateCard(request.user.id, cardId, dto);
+    return this.updateCardService.updateCard(userId, cardId, dto);
   }
 
   @Delete(':id')
   @Throttle(WRITE_RATE_LIMIT)
   delete(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUserId() userId: string,
     @Param('id', ParseUUIDPipe) cardId: string,
   ) {
-    return this.deleteCardService.deleteCard(request.user.id, cardId);
+    return this.deleteCardService.deleteCard(userId, cardId);
   }
 
   @Patch('default/:id')
   @Throttle(WRITE_RATE_LIMIT)
   change(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUserId() userId: string,
     @Param('id', ParseUUIDPipe) cardId: string,
   ) {
-    return this.changeDefaultCardService.changeDefaultCard(
-      request.user.id,
-      cardId,
-    );
+    return this.changeDefaultCardService.changeDefaultCard(userId, cardId);
   }
 }

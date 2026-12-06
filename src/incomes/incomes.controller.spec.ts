@@ -13,12 +13,7 @@ describe('IncomesController', () => {
   };
   let controller: IncomesController;
 
-  const request = {
-    user: {
-      id: 'user-1',
-      email: 'user@example.com',
-    },
-  } as never;
+  const userId = 'user-1';
 
   beforeEach(() => {
     createIncomeService = {
@@ -47,7 +42,7 @@ describe('IncomesController', () => {
 
     createIncomeService.createIncome.mockReturnValue(income);
 
-    expect(controller.create(request, dto)).toBe(income);
+    expect(controller.create(userId, dto)).toBe(income);
     expect(createIncomeService.createIncome).toHaveBeenCalledWith(
       'user-1',
       dto,
@@ -59,10 +54,11 @@ describe('IncomesController', () => {
 
     findIncomesByMonthService.findIncomesByMonth.mockReturnValue(incomes);
 
-    expect(controller.findByMonth(request, '2025-06')).toBe(incomes);
-    expect(
-      findIncomesByMonthService.findIncomesByMonth,
-    ).toHaveBeenCalledWith('user-1', '2025-06');
+    expect(controller.findByMonth(userId, '2025-06')).toBe(incomes);
+    expect(findIncomesByMonthService.findIncomesByMonth).toHaveBeenCalledWith(
+      'user-1',
+      '2025-06',
+    );
   });
 
   it('deve chamar DeleteIncomeService.deleteIncome no DELETE /incomes/:id', () => {
@@ -70,7 +66,7 @@ describe('IncomesController', () => {
 
     deleteIncomeService.deleteIncome.mockReturnValue(income);
 
-    expect(controller.delete(request, 'income-1')).toBe(income);
+    expect(controller.delete(userId, 'income-1')).toBe(income);
     expect(deleteIncomeService.deleteIncome).toHaveBeenCalledWith(
       'user-1',
       'income-1',

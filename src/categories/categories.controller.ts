@@ -6,12 +6,11 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { Request } from 'express';
 import { JwtGuard } from '../auth/guards/jwt.guard';
+import { CurrentUserId } from '../shared/decorators/current-user-id.decorator';
 import {
   READ_RATE_LIMIT,
   WRITE_RATE_LIMIT,
@@ -20,13 +19,6 @@ import { CreateCategoryDto } from './dto/create-category.dto';
 import { CreateCategoryService } from './services/create-category.service';
 import { DeleteCategoryService } from './services/delete-category.service';
 import { FindAllCategoriesService } from './services/find-all-categories.service';
-
-type AuthenticatedRequest = Request & {
-  user: {
-    id: string;
-    email: string;
-  };
-};
 
 @UseGuards(JwtGuard)
 @Controller('categories')
@@ -39,25 +31,22 @@ export class CategoriesController {
 
   @Post()
   @Throttle(WRITE_RATE_LIMIT)
-  create(@Req() request: AuthenticatedRequest, @Body() dto: CreateCategoryDto) {
-    return this.createCategoryService.createCategory(request.user.id, dto);
+  create(@CurrentUserId() userId: string, @Body() dto: CreateCategoryDto) {
+    return this.createCategoryService.createCategory(userId, dto);
   }
 
   @Get()
   @Throttle(READ_RATE_LIMIT)
-  findAll(@Req() request: AuthenticatedRequest) {
-    return this.findAllCategoriesService.findAllCategories(request.user.id);
+  findAll(@CurrentUserId() userId: string) {
+    return this.findAllCategoriesService.findAllCategories(userId);
   }
 
   @Delete(':id')
   @Throttle(WRITE_RATE_LIMIT)
   delete(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUserId() userId: string,
     @Param('id', ParseUUIDPipe) categoryId: string,
   ) {
-    return this.deleteCategoryService.deleteCategory(
-      request.user.id,
-      categoryId,
-    );
+    return this.deleteCategoryService.deleteCategory(userId, categoryId);
   }
 }

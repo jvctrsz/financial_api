@@ -12,12 +12,7 @@ describe('ReportsController', () => {
   };
   let controller: ReportsController;
 
-  const request = {
-    user: {
-      id: 'user-1',
-      email: 'user@example.com',
-    },
-  } as never;
+  const userId = 'user-1';
 
   beforeEach(() => {
     findCurrentBalanceReportService = {
@@ -46,7 +41,7 @@ describe('ReportsController', () => {
 
     findCurrentBalanceReportService.findCurrentBalance.mockReturnValue(balance);
 
-    expect(controller.findCurrentBalance(request)).toBe(balance);
+    expect(controller.findCurrentBalance(userId)).toBe(balance);
     expect(
       findCurrentBalanceReportService.findCurrentBalance,
     ).toHaveBeenCalledWith('user-1');
@@ -57,7 +52,7 @@ describe('ReportsController', () => {
 
     findPeriodReportService.findPeriodReport.mockReturnValue(report);
 
-    expect(controller.findPeriodReport(request, 'period-1')).toBe(report);
+    expect(controller.findPeriodReport(userId, 'period-1')).toBe(report);
     expect(findPeriodReportService.findPeriodReport).toHaveBeenCalledWith(
       'user-1',
       'period-1',
@@ -69,41 +64,7 @@ describe('ReportsController', () => {
 
     findBillingReportService.findBillingReport.mockReturnValue(report);
 
-    expect(controller.findBillingReport(request, '2025-05')).toBe(report);
-    expect(findBillingReportService.findBillingReport).toHaveBeenCalledWith(
-      'user-1',
-      '2025-05',
-    );
-  });
-
-  it('não deve aceitar userId por query, body ou params', () => {
-    const requestWithInjectedUserId = {
-      user: {
-        id: 'user-1',
-        email: 'user@example.com',
-      },
-      query: {
-        userId: 'user-2',
-      },
-      body: {
-        userId: 'user-3',
-      },
-      params: {
-        userId: 'user-4',
-      },
-    } as never;
-
-    controller.findCurrentBalance(requestWithInjectedUserId);
-    controller.findPeriodReport(requestWithInjectedUserId, 'period-1');
-    controller.findBillingReport(requestWithInjectedUserId, '2025-05');
-
-    expect(
-      findCurrentBalanceReportService.findCurrentBalance,
-    ).toHaveBeenCalledWith('user-1');
-    expect(findPeriodReportService.findPeriodReport).toHaveBeenCalledWith(
-      'user-1',
-      'period-1',
-    );
+    expect(controller.findBillingReport(userId, '2025-05')).toBe(report);
     expect(findBillingReportService.findBillingReport).toHaveBeenCalledWith(
       'user-1',
       '2025-05',

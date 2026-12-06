@@ -9,12 +9,7 @@ describe('UsersController', () => {
   };
   let controller: UsersController;
 
-  const request = {
-    user: {
-      id: 'user-1',
-      email: 'user@example.com',
-    },
-  } as never;
+  const userId = 'user-1';
 
   beforeEach(() => {
     findMeUserService = {
@@ -34,7 +29,7 @@ describe('UsersController', () => {
 
     findMeUserService.findMe.mockReturnValue(user);
 
-    expect(controller.findMe(request)).toBe(user);
+    expect(controller.findMe(userId)).toBe(user);
     expect(findMeUserService.findMe).toHaveBeenCalledWith('user-1');
   });
 
@@ -44,14 +39,14 @@ describe('UsersController', () => {
 
     updateUserService.updateUser.mockReturnValue(user);
 
-    expect(controller.updateMe(request, dto)).toBe(user);
+    expect(controller.updateMe(userId, dto)).toBe(user);
     expect(updateUserService.updateUser).toHaveBeenCalledWith('user-1', dto);
   });
 
   it('PATCH /users/me nao deve aceitar userId por body', () => {
     const dto = { name: 'Joao', userId: 'user-2' } as never;
 
-    controller.updateMe(request, dto);
+    controller.updateMe(userId, dto);
 
     expect(updateUserService.updateUser).toHaveBeenCalledWith('user-1', dto);
   });

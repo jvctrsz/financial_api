@@ -14,12 +14,7 @@ describe('InstallmentExpensesController', () => {
   };
   let controller: InstallmentExpensesController;
 
-  const request = {
-    user: {
-      id: 'user-1',
-      email: 'user@example.com',
-    },
-  } as never;
+  const userId = 'user-1';
 
   beforeEach(() => {
     createInstallmentExpenseService = {
@@ -55,7 +50,7 @@ describe('InstallmentExpensesController', () => {
       installmentExpense,
     );
 
-    expect(controller.create(request, dto)).toBe(installmentExpense);
+    expect(controller.create(userId, dto)).toBe(installmentExpense);
     expect(
       createInstallmentExpenseService.createInstallmentExpense,
     ).toHaveBeenCalledWith('user-1', dto);
@@ -68,7 +63,7 @@ describe('InstallmentExpensesController', () => {
       installmentExpenses,
     );
 
-    expect(controller.findAll(request)).toBe(installmentExpenses);
+    expect(controller.findAll(userId)).toBe(installmentExpenses);
     expect(
       findAllInstallmentExpensesService.findAllInstallmentExpenses,
     ).toHaveBeenCalledWith('user-1');
@@ -84,7 +79,7 @@ describe('InstallmentExpensesController', () => {
       installmentExpense,
     );
 
-    expect(controller.delete(request, 'installment-expense-1')).toBe(
+    expect(controller.delete(userId, 'installment-expense-1')).toBe(
       installmentExpense,
     );
     expect(

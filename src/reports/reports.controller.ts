@@ -4,23 +4,15 @@ import {
   Param,
   ParseUUIDPipe,
   Query,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { Request } from 'express';
 import { JwtGuard } from '../auth/guards/jwt.guard';
+import { CurrentUserId } from '../shared/decorators/current-user-id.decorator';
 import { READ_RATE_LIMIT } from '../shared/constants/rate-limit.constants';
 import { FindBillingReportService } from './services/find-billing-report.service';
 import { FindCurrentBalanceReportService } from './services/find-current-balance-report.service';
 import { FindPeriodReportService } from './services/find-period-report.service';
-
-type AuthenticatedRequest = Request & {
-  user: {
-    id: string;
-    email: string;
-  };
-};
 
 @UseGuards(JwtGuard)
 @Throttle(READ_RATE_LIMIT)
@@ -33,31 +25,23 @@ export class ReportsController {
   ) {}
 
   @Get('balance')
-  findCurrentBalance(@Req() request: AuthenticatedRequest) {
-    return this.findCurrentBalanceReportService.findCurrentBalance(
-      request.user.id,
-    );
+  findCurrentBalance(@CurrentUserId() userId: string) {
+    return this.findCurrentBalanceReportService.findCurrentBalance(userId);
   }
 
   @Get('period/:periodId')
   findPeriodReport(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUserId() userId: string,
     @Param('periodId', ParseUUIDPipe) periodId: string,
   ) {
-    return this.findPeriodReportService.findPeriodReport(
-      request.user.id,
-      periodId,
-    );
+    return this.findPeriodReportService.findPeriodReport(userId, periodId);
   }
 
   @Get('billing')
   findBillingReport(
-    @Req() request: AuthenticatedRequest,
+    @CurrentUserId() userId: string,
     @Query('month') month: string,
   ) {
-    return this.findBillingReportService.findBillingReport(
-      request.user.id,
-      month,
-    );
+    return this.findBillingReportService.findBillingReport(userId, month);
   }
 }

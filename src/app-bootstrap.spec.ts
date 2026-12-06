@@ -60,7 +60,8 @@ describe('configureApp CORS', () => {
         .set('Access-Control-Request-Method', 'POST')
         .expect(204)
         .expect('access-control-allow-origin', frontendOrigin)
-        .expect('access-control-allow-credentials', 'true');
+        .expect('access-control-allow-credentials', 'true')
+        .expect('x-content-type-options', 'nosniff');
     } finally {
       if (previousFrontendUrl === undefined) {
         delete process.env.FRONTEND_URL;

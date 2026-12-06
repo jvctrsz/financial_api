@@ -17,12 +17,7 @@ describe('AsideExpensesController', () => {
   };
   let controller: AsideExpensesController;
 
-  const request = {
-    user: {
-      id: 'user-1',
-      email: 'user@example.com',
-    },
-  } as never;
+  const userId = 'user-1';
 
   beforeEach(() => {
     createAsideExpenseService = {
@@ -55,7 +50,7 @@ describe('AsideExpensesController', () => {
 
     createAsideExpenseService.createAsideExpense.mockReturnValue(asideExpense);
 
-    expect(controller.create(request, dto)).toBe(asideExpense);
+    expect(controller.create(userId, dto)).toBe(asideExpense);
     expect(createAsideExpenseService.createAsideExpense).toHaveBeenCalledWith(
       'user-1',
       dto,
@@ -69,7 +64,7 @@ describe('AsideExpensesController', () => {
       asideExpenses,
     );
 
-    expect(controller.findAll(request)).toBe(asideExpenses);
+    expect(controller.findAll(userId)).toBe(asideExpenses);
     expect(
       findAllAsideExpensesService.findAllAsideExpenses,
     ).toHaveBeenCalledWith('user-1');
@@ -80,7 +75,7 @@ describe('AsideExpensesController', () => {
 
     deleteAsideExpenseService.deleteAsideExpense.mockReturnValue(asideExpense);
 
-    expect(controller.delete(request, 'aside-expense-1')).toBe(asideExpense);
+    expect(controller.delete(userId, 'aside-expense-1')).toBe(asideExpense);
     expect(deleteAsideExpenseService.deleteAsideExpense).toHaveBeenCalledWith(
       'user-1',
       'aside-expense-1',
@@ -98,7 +93,7 @@ describe('AsideExpensesController', () => {
 
     finishAsideExpenseService.finishAsideExpense.mockReturnValue(asideExpense);
 
-    expect(controller.finish(request, 'aside-expense-1', dto)).toBe(
+    expect(controller.finish(userId, 'aside-expense-1', dto)).toBe(
       asideExpense,
     );
     expect(finishAsideExpenseService.finishAsideExpense).toHaveBeenCalledWith(

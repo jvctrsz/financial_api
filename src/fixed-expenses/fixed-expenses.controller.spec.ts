@@ -14,12 +14,7 @@ describe('FixedExpensesController', () => {
   };
   let controller: FixedExpensesController;
 
-  const request = {
-    user: {
-      id: 'user-1',
-      email: 'user@example.com',
-    },
-  } as never;
+  const userId = 'user-1';
 
   beforeEach(() => {
     createFixedExpenseService = {
@@ -50,7 +45,7 @@ describe('FixedExpensesController', () => {
 
     createFixedExpenseService.createFixedExpense.mockReturnValue(fixedExpense);
 
-    expect(controller.create(request, dto)).toBe(fixedExpense);
+    expect(controller.create(userId, dto)).toBe(fixedExpense);
     expect(createFixedExpenseService.createFixedExpense).toHaveBeenCalledWith(
       'user-1',
       dto,
@@ -64,7 +59,7 @@ describe('FixedExpensesController', () => {
       fixedExpenses,
     );
 
-    expect(controller.findAll(request)).toBe(fixedExpenses);
+    expect(controller.findAll(userId)).toBe(fixedExpenses);
     expect(
       findAllFixedExpensesService.findAllFixedExpenses,
     ).toHaveBeenCalledWith('user-1');
@@ -78,7 +73,7 @@ describe('FixedExpensesController', () => {
 
     deleteFixedExpenseService.deleteFixedExpense.mockReturnValue(fixedExpense);
 
-    expect(controller.delete(request, 'fixed-expense-1')).toBe(fixedExpense);
+    expect(controller.delete(userId, 'fixed-expense-1')).toBe(fixedExpense);
     expect(deleteFixedExpenseService.deleteFixedExpense).toHaveBeenCalledWith(
       'user-1',
       'fixed-expense-1',

@@ -8,3 +8,6 @@ dist
 .env.production
 coverage
 npm-debug.log
+.agents
+test
+*.md
