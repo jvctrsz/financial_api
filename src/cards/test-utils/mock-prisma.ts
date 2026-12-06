@@ -1,6 +1,7 @@
 export type MockPrismaService = {
   card: {
     create: jest.Mock;
+    count: jest.Mock;
     findMany: jest.Mock;
     findFirst: jest.Mock;
     update: jest.Mock;
@@ -10,6 +11,9 @@ export type MockPrismaService = {
   transaction: {
     findFirst: jest.Mock;
   };
+  fixedExpense: { findFirst: jest.Mock };
+  installmentExpense: { findFirst: jest.Mock };
+  $executeRaw: jest.Mock;
   $transaction: <T>(
     callback: (tx: MockPrismaService) => Promise<T>,
   ) => Promise<T>;
@@ -19,6 +23,7 @@ export const makePrisma = (): MockPrismaService => {
   const prisma: MockPrismaService = {
     card: {
       create: jest.fn(),
+      count: jest.fn().mockResolvedValue(0),
       findMany: jest.fn(),
       findFirst: jest.fn(),
       update: jest.fn(),
@@ -28,6 +33,9 @@ export const makePrisma = (): MockPrismaService => {
     transaction: {
       findFirst: jest.fn(),
     },
+    fixedExpense: { findFirst: jest.fn().mockResolvedValue(null) },
+    installmentExpense: { findFirst: jest.fn().mockResolvedValue(null) },
+    $executeRaw: jest.fn(),
     $transaction: <T>(callback: (tx: MockPrismaService) => Promise<T>) =>
       callback(prisma),
   };

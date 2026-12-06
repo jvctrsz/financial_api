@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { lockUserScope } from '../../shared/helpers/user-lock.helper';
 
 @Injectable()
 export class ChangeDefaultCardService {
@@ -7,6 +8,8 @@ export class ChangeDefaultCardService {
 
   changeDefaultCard = async (userId: string, cardId: string) =>
     this.prisma.$transaction(async (tx) => {
+      await lockUserScope(tx, 'cards', userId);
+
       const card = await tx.card.findFirst({
         where: {
           id: cardId,
