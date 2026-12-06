@@ -4,7 +4,7 @@ import * as argon2 from 'argon2';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RegisterDto } from '../dto/register.dto';
 
-type SafeUser = Omit<User, 'passwordHash'>;
+type SafeUser = Omit<User, 'passwordHash' | 'tokenVersion'>;
 
 @Injectable()
 export class RegisterAuthService {
@@ -33,7 +33,7 @@ export class RegisterAuthService {
   };
 
   private toSafeUser = (user: User): SafeUser => {
-    const { passwordHash, ...safeUser } = user;
+    const { passwordHash, tokenVersion, ...safeUser } = user;
 
     return safeUser;
   };

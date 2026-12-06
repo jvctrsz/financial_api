@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -21,16 +22,12 @@ export class LoginAuthService {
       where: { email: dto.email },
     });
 
-    if (!user) {
-      throw await this.rejectInvalidCredentials(dto.email);
-    }
-
     const isPasswordValid = await argon2.verify(
-      user.passwordHash,
+      user?.passwordHash ?? (await this.getDummyPasswordHash()),
       dto.password,
     );
 
-    if (!isPasswordValid) {
+    if (!user || !isPasswordValid) {
       throw await this.rejectInvalidCredentials(dto.email);
     }
 
@@ -54,6 +51,11 @@ export class LoginAuthService {
       refreshToken: tokens.refreshToken,
     };
   };
+
+  private dummyPasswordHash?: Promise<string>;
+
+  private getDummyPasswordHash = () =>
+    (this.dummyPasswordHash ??= argon2.hash(randomUUID()));
 
   private rejectInvalidCredentials = async (email: string) => {
     await this.loginAttemptsService.registerFailure(email);

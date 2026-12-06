@@ -13,7 +13,7 @@ export class FindMeUserService {
     });
 
     if (!user) {
-      throw new NotFoundException('Usu[ario não encontrado.');
+      throw new NotFoundException('Usuário não encontrado.');
     }
 
     return user;
