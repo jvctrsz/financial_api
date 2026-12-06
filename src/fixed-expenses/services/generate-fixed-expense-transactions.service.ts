@@ -28,6 +28,7 @@ export class GenerateFixedExpenseTransactionsService {
       where: {
         userId,
         deletedAt: null,
+        transactions: { none: { periodId } },
         OR: [
           {
             endMonth: null,

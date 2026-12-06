@@ -54,6 +54,7 @@ describe('GenerateFixedExpenseTransactionsService', () => {
       where: {
         userId: 'user-1',
         deletedAt: null,
+        transactions: { none: { periodId: 'period-1' } },
         OR: [
           {
             endMonth: null,

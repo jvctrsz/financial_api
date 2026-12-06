@@ -9,6 +9,7 @@ import {
   subUtcDateOnlyDays,
 } from '../utils/date-only.util';
 import { isUniqueConstraintError } from '../utils/prisma-error.util';
+import { lockUserSalaries } from '../utils/salary-lock.util';
 
 @Injectable()
 export class CreateSalaryService {
@@ -23,6 +24,8 @@ export class CreateSalaryService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
+        await lockUserSalaries(tx, userId);
+
         const salary = await tx.salary.create({
           data: {
             userId,
@@ -69,6 +72,17 @@ export class CreateSalaryService {
             referenceMonth: firstDayOfUtcMonth(salary.paidAt),
           },
         });
+
+        if (previousPeriod) {
+          await tx.transaction.updateMany({
+            where: {
+              periodId: previousPeriod.id,
+              fixedExpenseId: null,
+              transactionDate: { gte: paidAt },
+            },
+            data: { periodId: period.id },
+          });
+        }
 
         await this.linkOrphanInstallmentsService.linkOrphanInstallments(
           {
