@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { parseDateOnly } from './date-only.util';
+import { parseDateOnly, todayAsUtcDateOnly } from './date-only.util';
 
 describe('parseDateOnly', () => {
   it('converte YYYY-MM-DD para meia-noite UTC', () => {
@@ -14,4 +14,19 @@ describe('parseDateOnly', () => {
       expect(() => parseDateOnly(value)).toThrow(BadRequestException);
     },
   );
+});
+
+describe('todayAsUtcDateOnly', () => {
+  afterEach(() => jest.useRealTimers());
+
+  it.each([
+    ['2026-01-01T02:00:00.000Z', '2025-12-31'],
+    ['2026-01-01T03:00:00.000Z', '2026-01-01'],
+    ['2026-07-07T12:00:00.000Z', '2026-07-07'],
+  ])('em %s retorna o dia %s de Sao Paulo', (now, expected) => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date(now));
+
+    expect(todayAsUtcDateOnly()).toEqual(new Date(`${expected}T00:00:00.000Z`));
+  });
 });

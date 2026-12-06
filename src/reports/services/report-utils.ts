@@ -1,5 +1,10 @@
 export const decimalToNumber = (value: unknown): number => Number(value ?? 0);
 
+export const toCents = (value: unknown): number =>
+  Math.round(Number(value ?? 0) * 100);
+
+export const fromCents = (cents: number): number => cents / 100;
+
 export const formatDateOnly = (date: Date): string =>
   date.toISOString().slice(0, 10);
 

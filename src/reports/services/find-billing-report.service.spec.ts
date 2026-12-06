@@ -123,4 +123,23 @@ describe('FindBillingReportService', () => {
       service.findBillingReport('user-1', '2025/05'),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  it('deve somar a fatura em centavos sem erro de ponto flutuante', async () => {
+    const base = {
+      cardId: 'card-1',
+      description: 'Item',
+      transactionDate: new Date('2025-04-30T00:00:00.000Z'),
+      billingDate: new Date('2025-05-01T00:00:00.000Z'),
+      card: { id: 'card-1', name: 'Nubank' },
+    };
+    prisma.transaction.findMany.mockResolvedValue([
+      { ...base, id: 't1', amount: '0.10' },
+      { ...base, id: 't2', amount: '0.20' },
+    ]);
+
+    const report = await service.findBillingReport('user-1', '2025-05');
+
+    expect(report.total).toBe(0.3);
+    expect(report.cards[0].total).toBe(0.3);
+  });
 });

@@ -3,7 +3,12 @@ import { TransactionType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { parseDateOnly } from '../../salaries/utils/date-only.util';
 import { YEAR_MONTH_REGEX } from '../../shared/constants/validation.constants';
-import { decimalToNumber, formatMonth } from './report-utils';
+import {
+  decimalToNumber,
+  formatMonth,
+  fromCents,
+  toCents,
+} from './report-utils';
 
 type BillingTransaction = {
   id: string;
@@ -73,7 +78,7 @@ export class FindBillingReportService {
         transactions: [],
       };
 
-      cardReport.total += decimalToNumber(transaction.amount);
+      cardReport.total += toCents(transaction.amount);
       cardReport.transactions.push(transaction);
       cards.set(cardKey, cardReport);
     }
@@ -81,7 +86,7 @@ export class FindBillingReportService {
     const groupedCards = Array.from(cards.values()).map((card) => ({
       cardId: card.cardId,
       cardName: card.cardName,
-      total: card.total,
+      total: fromCents(card.total),
       transactions: card.transactions.map((transaction) => ({
         id: transaction.id,
         description: transaction.description,
@@ -93,7 +98,12 @@ export class FindBillingReportService {
 
     return {
       month: formatMonth(billingMonth),
-      total: groupedCards.reduce((total, card) => total + card.total, 0),
+      total: fromCents(
+        Array.from(cards.values()).reduce(
+          (total, card) => total + card.total,
+          0,
+        ),
+      ),
       cards: groupedCards,
     };
   };

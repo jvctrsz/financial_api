@@ -624,7 +624,7 @@ Para i de 0 até totalInstallments - 1:
     description    = "{description} — Parcela {i+1}/{totalInstallments}"
 ```
 
-`startMonth` continua existindo na entidade e no response, derivado do mês de `purchaseDate`; ele serve apenas como referência/label. A listagem inclui todas as transações relacionadas ordenadas por `installmentNumber`, com datas, fatura, período, exclusão e tipo. O campo calculado `temporalStatus` classifica cada parcela por `billingDate` como `HISTORICAL`, `CURRENT_BILLING` ou `FUTURE`, sem inferir pagamento pelo campo `paid`.
+`startMonth` continua existindo na entidade e no response, derivado do mês de `purchaseDate`; ele serve apenas como referência/label. A listagem (`GET /installment-expenses`) devolve apenas os dados do parcelamento com `category` e `card` — **sem as parcelas**. Decisão (Etapa 8): nenhuma tela usava as parcelas na listagem e elas multiplicavam o payload por até 72 por gasto. Se for preciso exibir parcelas, criar `GET /installment-expenses/:id`.
 
 > **Decisão:** `purchaseDate` preserva a origem real do parcelamento. A primeira parcela usa busca por intervalo; as demais usam o mês de referência. Todas podem permanecer órfãs quando o histórico salarial ainda não existir, sem impedir a reconstrução completa.
 
@@ -796,6 +796,10 @@ Saldo Disponível do Período P =
   - SUM(transactions do período P onde deletedAt IS NULL)
   - SUM(asideExpenses ativos no período P onde deletedAt IS NULL)
 ```
+
+> **Precisão:** todas as somas e subtrações dos relatórios (saldo, período, fatura e totais por categoria) são feitas em **centavos inteiros** e convertidas para reais só na resposta. Somar `Decimal` como `number` acumulava erro de ponto flutuante (ex.: `0.1 + 0.2 = 0.30000000000000004`).
+
+> **"Hoje":** toda regra que depende da data atual (período vigente, corte de exclusão, `endMonth` padrão etc.) usa o dia corrente em **`America/Sao_Paulo`**, não em UTC. Antes, entre 21h e 0h (horário de Brasília) o sistema já considerava o dia seguinte.
 
 > **`FixedExpense` não aparece como termo próprio na fórmula.** Assim como o `InstallmentExpense`, ele gera `Transaction`s reais (seção 8.1), que já são somadas pelo termo `SUM(transactions do período P)`. O campo `paid` da `Transaction` (pago/não pago) **não é considerado** neste cálculo — é puramente informativo.
 

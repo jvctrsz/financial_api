@@ -206,4 +206,28 @@ describe('FindPeriodReportService', () => {
       }),
     );
   });
+
+  it('deve somar valores em centavos sem erro de ponto flutuante', async () => {
+    const category = { name: 'Lanches', parent: { name: 'Alimentacao' } };
+    prisma.salaryPeriod.findFirst.mockResolvedValue({
+      ...period,
+      salary: { amount: '0.30' },
+    });
+    prisma.transaction.findMany.mockResolvedValue([
+      { amount: '0.10', category },
+      { amount: '0.20', category },
+    ]);
+
+    const report = await service.findPeriodReport('user-1', 'period-1');
+
+    expect(report.totals.transactions).toBe(0.3);
+    expect(report.totals.available).toBe(0);
+    expect(report.byCategory).toEqual([
+      {
+        category: 'Alimentacao',
+        total: 0.3,
+        children: [{ subcategory: 'Lanches', total: 0.3 }],
+      },
+    ]);
+  });
 });
