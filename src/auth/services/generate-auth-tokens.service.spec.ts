@@ -4,58 +4,54 @@ import { makeUser } from './auth-test-utils';
 import { GenerateAuthTokensService } from './generate-auth-tokens.service';
 
 describe('GenerateAuthTokensService', () => {
-  let jwtService: Pick<JwtService, 'signAsync'>;
-  let configService: {
-    get: jest.Mock<string, [key: string, fallback?: string]>;
-    getOrThrow: jest.Mock<string, [key: string]>;
-  };
+  let jwtService: JwtService;
+  let configService: ConfigService;
   let service: GenerateAuthTokensService;
 
   beforeEach(() => {
-    jwtService = {
-      signAsync: jest.fn(),
-    };
-    configService = {
-      get: jest.fn((key: string, fallback?: string) => {
-        const values: Record<string, string> = {
-          JWT_ACCESS_EXPIRES_IN: '15m',
-          JWT_REFRESH_EXPIRES_IN: '7d',
-        };
-
-        return values[key] ?? fallback;
-      }),
-      getOrThrow: jest.fn((key: string) => {
-        const values: Record<string, string> = {
-          JWT_ACCESS_SECRET: 'access-secret',
-          JWT_REFRESH_SECRET: 'refresh-secret',
-        };
-
-        return values[key];
-      }),
-    };
-    service = new GenerateAuthTokensService(
-      jwtService as JwtService,
-      configService as unknown as ConfigService,
-    );
+    jwtService = new JwtService({});
+    configService = new ConfigService({
+      JWT_ACCESS_SECRET: 'access-secret',
+      JWT_REFRESH_SECRET: 'refresh-secret',
+      JWT_ACCESS_EXPIRES_IN: '15m',
+      JWT_REFRESH_EXPIRES_IN: '3d',
+    });
+    service = new GenerateAuthTokensService(jwtService, configService);
   });
 
-  it('deve gerar accessToken e refreshToken validos', async () => {
-    (jwtService.signAsync as jest.Mock)
-      .mockResolvedValueOnce('access-token')
-      .mockResolvedValueOnce('refresh-token');
+  it('deve gerar accessToken com type e versao de sessao', async () => {
+    const { accessToken } = await service.generateTokens(
+      makeUser({ tokenVersion: 4 }),
+    );
 
-    await expect(service.generateTokens(makeUser())).resolves.toEqual({
-      accessToken: 'access-token',
-      refreshToken: 'refresh-token',
+    await expect(
+      jwtService.verifyAsync(accessToken, { secret: 'access-secret' }),
+    ).resolves.toMatchObject({
+      sub: 'user-1',
+      email: 'user@example.com',
+      type: 'access',
+      ver: 4,
     });
+  });
 
-    expect(jwtService.signAsync).toHaveBeenCalledWith(
-      { sub: 'user-1', email: 'user@example.com' },
-      { secret: 'access-secret', expiresIn: '15m' },
+  it('deve gerar refreshToken unico com type e expiracao de JWT_REFRESH_EXPIRES_IN', async () => {
+    const user = makeUser();
+    const first = await service.generateRefreshToken(user);
+    const second = await service.generateRefreshToken(user);
+    const payload = await jwtService.verifyAsync<{ exp: number; iat: number }>(
+      first.refreshToken,
+      {
+        secret: 'refresh-secret',
+      },
     );
-    expect(jwtService.signAsync).toHaveBeenCalledWith(
-      { sub: 'user-1', email: 'user@example.com' },
-      { secret: 'refresh-secret', expiresIn: '7d' },
-    );
+
+    expect(first.refreshToken).not.toBe(second.refreshToken);
+    expect(payload).toMatchObject({
+      sub: 'user-1',
+      type: 'refresh',
+      jti: expect.any(String),
+    });
+    expect(first.refreshTokenExpiresAt.getTime()).toBe(payload.exp * 1000);
+    expect(payload.exp - payload.iat).toBe(3 * 24 * 60 * 60);
   });
 });

@@ -3,11 +3,16 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../prisma/prisma.service';
 import * as hashTokenUtil from '../utils/hash-token.util';
-import { makePrisma, MockPrismaService } from './auth-test-utils';
+import { makePrisma, makeUser, MockPrismaService } from './auth-test-utils';
 import { GenerateAuthTokensService } from './generate-auth-tokens.service';
-import { RefreshAuthService } from './refresh-auth.service';
+import {
+  REFRESH_REUSE_GRACE_MS,
+  RefreshAuthService,
+} from './refresh-auth.service';
 
 describe('RefreshAuthService', () => {
+  const user = makeUser({ tokenVersion: 2 });
+  const newExpiresAt = new Date('2026-12-13T00:00:00.000Z');
   let jwtService: Pick<JwtService, 'verifyAsync'>;
   let configService: Pick<ConfigService, 'getOrThrow'>;
   let generateAuthTokensService: Pick<
@@ -19,16 +24,24 @@ describe('RefreshAuthService', () => {
 
   beforeEach(() => {
     jwtService = {
-      verifyAsync: jest.fn(),
+      verifyAsync: jest.fn().mockResolvedValue({
+        sub: user.id,
+        email: user.email,
+        type: 'refresh',
+      }),
     };
     configService = {
       getOrThrow: jest.fn(() => 'refresh-secret'),
     };
     generateAuthTokensService = {
-      generateAccessToken: jest.fn(),
-      generateRefreshToken: jest.fn(),
+      generateAccessToken: jest.fn().mockResolvedValue('new-access-token'),
+      generateRefreshToken: jest.fn().mockResolvedValue({
+        refreshToken: 'new-refresh-token',
+        refreshTokenExpiresAt: newExpiresAt,
+      }),
     };
     prisma = makePrisma();
+    prisma.user.findUniqueOrThrow.mockResolvedValue(user);
     service = new RefreshAuthService(
       jwtService as JwtService,
       configService as ConfigService,
@@ -42,17 +55,7 @@ describe('RefreshAuthService', () => {
   });
 
   it('deve rotacionar refreshToken valido e renovar accessToken', async () => {
-    (jwtService.verifyAsync as jest.Mock).mockResolvedValue({
-      sub: 'user-1',
-      email: 'user@example.com',
-    });
     prisma.refreshToken.updateMany.mockResolvedValue({ count: 1 });
-    (
-      generateAuthTokensService.generateRefreshToken as jest.Mock
-    ).mockResolvedValue('new-refresh-token');
-    (
-      generateAuthTokensService.generateAccessToken as jest.Mock
-    ).mockResolvedValue('new-access-token');
 
     await expect(service.refresh('refresh-token')).resolves.toEqual({
       accessToken: 'new-access-token',
@@ -62,7 +65,6 @@ describe('RefreshAuthService', () => {
     expect(jwtService.verifyAsync).toHaveBeenCalledWith('refresh-token', {
       secret: 'refresh-secret',
     });
-    expect(prisma.refreshToken.findFirst).not.toHaveBeenCalled();
     expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
       where: {
         tokenHash: hashTokenUtil.hashToken('refresh-token'),
@@ -76,12 +78,14 @@ describe('RefreshAuthService', () => {
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(prisma.refreshToken.create).toHaveBeenCalledWith({
       data: {
-        userId: 'user-1',
+        userId: user.id,
         tokenHash: hashTokenUtil.hashToken('new-refresh-token'),
-        expiresAt: expect.any(Date),
+        expiresAt: newExpiresAt,
       },
     });
-    expect(prisma.refreshToken.update).not.toHaveBeenCalled();
+    expect(generateAuthTokensService.generateAccessToken).toHaveBeenCalledWith(
+      user,
+    );
     expect(
       prisma.refreshToken.updateMany.mock.invocationCallOrder[0],
     ).toBeLessThan(prisma.refreshToken.create.mock.invocationCallOrder[0]);
@@ -97,58 +101,75 @@ describe('RefreshAuthService', () => {
     );
   });
 
-  it('deve rejeitar refreshToken sem registro ativo correspondente', async () => {
+  it('deve rejeitar token que nao e do tipo refresh', async () => {
     (jwtService.verifyAsync as jest.Mock).mockResolvedValue({
-      sub: 'user-1',
-      email: 'user@example.com',
+      sub: user.id,
+      email: user.email,
     });
+
+    await expect(service.refresh('legacy-token')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+
+    expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('deve rejeitar refreshToken sem registro sem revogar sessoes', async () => {
     prisma.refreshToken.updateMany.mockResolvedValue({ count: 0 });
+    prisma.refreshToken.findUnique.mockResolvedValue(null);
 
     await expect(service.refresh('missing-token')).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
 
     expect(prisma.refreshToken.create).not.toHaveBeenCalled();
-    expect(prisma.refreshToken.update).not.toHaveBeenCalled();
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledTimes(1);
   });
 
-  it('deve rejeitar refreshToken revogado ou expirado no banco', async () => {
-    (jwtService.verifyAsync as jest.Mock).mockResolvedValue({
-      sub: 'user-1',
-      email: 'user@example.com',
+  it('deve revogar todas as sessoes ao detectar reuso de token revogado', async () => {
+    prisma.refreshToken.updateMany.mockResolvedValueOnce({ count: 0 });
+    prisma.refreshToken.findUnique.mockResolvedValue({
+      userId: user.id,
+      revokedAt: new Date(Date.now() - REFRESH_REUSE_GRACE_MS - 1000),
     });
-    prisma.refreshToken.updateMany.mockResolvedValue({ count: 0 });
 
-    await expect(service.refresh('revoked-token')).rejects.toBeInstanceOf(
+    await expect(service.refresh('reused-token')).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
 
-    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
-      where: {
-        tokenHash: hashTokenUtil.hashToken('revoked-token'),
-        revokedAt: null,
-        expiresAt: {
-          gt: expect.any(Date),
-        },
-      },
+    expect(prisma.refreshToken.findUnique).toHaveBeenCalledWith({
+      where: { tokenHash: hashTokenUtil.hashToken('reused-token') },
+      select: { userId: true, revokedAt: true },
+    });
+    expect(prisma.refreshToken.updateMany).toHaveBeenLastCalledWith({
+      where: { userId: user.id, revokedAt: null },
       data: { revokedAt: expect.any(Date) },
     });
+    expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+  });
+
+  it('deve tolerar reuso dentro da janela de refresh concorrente', async () => {
+    prisma.refreshToken.updateMany.mockResolvedValue({ count: 0 });
+    prisma.refreshToken.findUnique.mockResolvedValue({
+      userId: user.id,
+      revokedAt: new Date(),
+    });
+
+    await expect(service.refresh('recent-token')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it('deve permitir apenas uma rotação concorrente do mesmo refreshToken', async () => {
-    (jwtService.verifyAsync as jest.Mock).mockResolvedValue({
-      sub: 'user-1',
-      email: 'user@example.com',
-    });
     prisma.refreshToken.updateMany
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 0 });
-    (
-      generateAuthTokensService.generateRefreshToken as jest.Mock
-    ).mockResolvedValue('new-refresh-token');
-    (
-      generateAuthTokensService.generateAccessToken as jest.Mock
-    ).mockResolvedValue('new-access-token');
+    prisma.refreshToken.findUnique.mockResolvedValue({
+      userId: user.id,
+      revokedAt: new Date(),
+    });
 
     const results = await Promise.allSettled([
       service.refresh('refresh-token'),
@@ -170,17 +191,7 @@ describe('RefreshAuthService', () => {
   it('deve calcular o tokenHash de entrada uma unica vez por chamada', async () => {
     const hashTokenSpy = jest.spyOn(hashTokenUtil, 'hashToken');
 
-    (jwtService.verifyAsync as jest.Mock).mockResolvedValue({
-      sub: 'user-1',
-      email: 'user@example.com',
-    });
     prisma.refreshToken.updateMany.mockResolvedValue({ count: 1 });
-    (
-      generateAuthTokensService.generateRefreshToken as jest.Mock
-    ).mockResolvedValue('new-refresh-token');
-    (
-      generateAuthTokensService.generateAccessToken as jest.Mock
-    ).mockResolvedValue('new-access-token');
 
     await service.refresh('refresh-token');
 

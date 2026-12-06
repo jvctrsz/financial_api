@@ -8,6 +8,7 @@ import { LoginAttemptsService } from './login-attempts.service';
 import { LoginAuthService } from './login-auth.service';
 
 describe('LoginAuthService', () => {
+  const refreshTokenExpiresAt = new Date('2026-12-13T00:00:00.000Z');
   let prisma: MockPrismaService;
   let generateAuthTokensService: Pick<
     GenerateAuthTokensService,
@@ -47,6 +48,7 @@ describe('LoginAuthService', () => {
     (generateAuthTokensService.generateTokens as jest.Mock).mockResolvedValue({
       accessToken: 'access-token',
       refreshToken: 'refresh-token',
+      refreshTokenExpiresAt,
     });
 
     await expect(
@@ -64,8 +66,11 @@ describe('LoginAuthService', () => {
       data: {
         userId: user.id,
         tokenHash: hashToken('refresh-token'),
-        expiresAt: expect.any(Date),
+        expiresAt: refreshTokenExpiresAt,
       },
+    });
+    expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({
+      where: { userId: user.id, expiresAt: { lt: expect.any(Date) } },
     });
     expect(prisma.refreshToken.create.mock.calls[0][0].data.tokenHash).not.toBe(
       'refresh-token',
@@ -81,10 +86,12 @@ describe('LoginAuthService', () => {
       .mockResolvedValueOnce({
         accessToken: 'access-token-1',
         refreshToken: 'refresh-token-1',
+        refreshTokenExpiresAt,
       })
       .mockResolvedValueOnce({
         accessToken: 'access-token-2',
         refreshToken: 'refresh-token-2',
+        refreshTokenExpiresAt,
       });
 
     await service.login({
@@ -101,14 +108,14 @@ describe('LoginAuthService', () => {
       data: {
         userId: user.id,
         tokenHash: hashToken('refresh-token-1'),
-        expiresAt: expect.any(Date),
+        expiresAt: refreshTokenExpiresAt,
       },
     });
     expect(prisma.refreshToken.create).toHaveBeenNthCalledWith(2, {
       data: {
         userId: user.id,
         tokenHash: hashToken('refresh-token-2'),
-        expiresAt: expect.any(Date),
+        expiresAt: refreshTokenExpiresAt,
       },
     });
   });
@@ -131,6 +138,7 @@ describe('LoginAuthService', () => {
     (generateAuthTokensService.generateTokens as jest.Mock).mockResolvedValue({
       accessToken: 'access-token',
       refreshToken: 'refresh-token',
+      refreshTokenExpiresAt,
     });
 
     await service.login({

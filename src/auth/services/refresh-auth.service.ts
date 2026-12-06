@@ -1,10 +1,14 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { addDays } from 'date-fns';
 import { PrismaService } from '../../prisma/prisma.service';
 import { hashToken } from '../utils/hash-token.util';
-import { GenerateAuthTokensService } from './generate-auth-tokens.service';
+import {
+  GenerateAuthTokensService,
+  type RefreshTokenPayload,
+} from './generate-auth-tokens.service';
+
+export const REFRESH_REUSE_GRACE_MS = 30_000;
 
 type RefreshAuthResult = {
   accessToken: string;
@@ -22,14 +26,14 @@ export class RefreshAuthService {
 
   refresh = async (refreshToken: string): Promise<RefreshAuthResult> => {
     if (!refreshToken) {
-      throw new UnauthorizedException('Refresh token invalido.');
+      throw this.invalidRefreshTokenError();
     }
 
     const now = new Date();
     const payload = await this.verifyRefreshToken(refreshToken);
     const tokenHash = hashToken(refreshToken);
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.refreshToken.updateMany({
         where: {
           tokenHash,
@@ -42,44 +46,76 @@ export class RefreshAuthService {
       });
 
       if (count === 0) {
-        throw this.invalidRefreshTokenError();
+        return null;
       }
 
-      const newRefreshToken =
-        await this.generateAuthTokensService.generateRefreshToken(
-          payload.sub,
-          payload.email,
-        );
+      const user = await tx.user.findUniqueOrThrow({
+        where: { id: payload.sub },
+      });
+      const { refreshToken: newRefreshToken, refreshTokenExpiresAt } =
+        await this.generateAuthTokensService.generateRefreshToken(user);
 
       await tx.refreshToken.create({
         data: {
-          userId: payload.sub,
+          userId: user.id,
           tokenHash: hashToken(newRefreshToken),
-          expiresAt: addDays(now, 7),
+          expiresAt: refreshTokenExpiresAt,
         },
       });
 
       const accessToken =
-        await this.generateAuthTokensService.generateAccessToken(
-          payload.sub,
-          payload.email,
-        );
+        await this.generateAuthTokensService.generateAccessToken(user);
 
       return { accessToken, refreshToken: newRefreshToken };
+    });
+
+    if (!result) {
+      await this.revokeAllSessionsOnReuse(tokenHash, now);
+      throw this.invalidRefreshTokenError();
+    }
+
+    return result;
+  };
+
+  private revokeAllSessionsOnReuse = async (tokenHash: string, now: Date) => {
+    const persistedToken = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash },
+      select: { userId: true, revokedAt: true },
+    });
+
+    if (
+      !persistedToken?.revokedAt ||
+      now.getTime() - persistedToken.revokedAt.getTime() <
+        REFRESH_REUSE_GRACE_MS
+    ) {
+      return;
+    }
+
+    await this.prisma.refreshToken.updateMany({
+      where: { userId: persistedToken.userId, revokedAt: null },
+      data: { revokedAt: now },
     });
   };
 
   private verifyRefreshToken = async (refreshToken: string) => {
+    let payload: RefreshTokenPayload;
+
     try {
-      return await this.jwtService.verifyAsync<{
-        sub: string;
-        email: string;
-      }>(refreshToken, {
-        secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
-      });
+      payload = await this.jwtService.verifyAsync<RefreshTokenPayload>(
+        refreshToken,
+        {
+          secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
+        },
+      );
     } catch {
       throw this.invalidRefreshTokenError();
     }
+
+    if (payload.type !== 'refresh') {
+      throw this.invalidRefreshTokenError();
+    }
+
+    return payload;
   };
 
   private invalidRefreshTokenError = () =>
