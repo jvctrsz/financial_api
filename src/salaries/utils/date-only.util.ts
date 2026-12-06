@@ -27,13 +27,12 @@ export const subUtcDateOnlyDays = (date: Date, days: number): Date =>
     ),
   );
 
-export const todayAsUtcDateOnly = (): Date => {
-  const now = new Date();
+const saoPauloDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Sao_Paulo',
+});
 
-  return new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-  );
-};
+export const todayAsUtcDateOnly = (): Date =>
+  parseDateOnly(saoPauloDateFormatter.format(new Date()));
 
 export const toUtcDateOnly = (date: Date): Date =>
   new Date(

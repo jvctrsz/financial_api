@@ -3,8 +3,9 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { todayAsUtcDateOnly } from '../../salaries/utils/date-only.util';
 import {
   buildAsideExpensePeriodWhere,
-  decimalToNumber,
   formatDateOnly,
+  fromCents,
+  toCents,
 } from './report-utils';
 
 type CurrentPeriodWithSalary = {
@@ -94,14 +95,14 @@ export class FindCurrentBalanceReportService {
       }),
     ]);
 
-    const salaryAmount = decimalToNumber(currentPeriod.salary.amount);
-    const transactionsTotal = decimalToNumber(transactions._sum.amount);
-    const incomesTotal = decimalToNumber(incomes._sum.amount);
-    const asideExpensesTotal = decimalToNumber(asideExpenses._sum.amount);
+    const availableCents =
+      toCents(currentPeriod.salary.amount) +
+      toCents(incomes._sum.amount) -
+      toCents(transactions._sum.amount) -
+      toCents(asideExpenses._sum.amount);
 
     return {
-      available:
-        salaryAmount + incomesTotal - transactionsTotal - asideExpensesTotal,
+      available: fromCents(availableCents),
       periodId: currentPeriod.id,
       periodStart: formatDateOnly(currentPeriod.startedAt),
       periodEnd: currentPeriod.endedAt

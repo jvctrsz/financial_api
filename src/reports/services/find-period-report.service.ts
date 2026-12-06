@@ -2,9 +2,10 @@ import { NotFoundException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   buildAsideExpensePeriodWhere,
-  decimalToNumber,
   formatDateOnly,
   formatMonth,
+  fromCents,
+  toCents,
 } from './report-utils';
 
 type PeriodReportTransaction = {
@@ -83,13 +84,13 @@ export class FindPeriodReportService {
       }),
     ]);
 
-    const salaryAmount = decimalToNumber(period.salary.amount);
-    const transactionsTotal = transactions.reduce(
-      (total, transaction) => total + decimalToNumber(transaction.amount),
+    const salaryCents = toCents(period.salary.amount);
+    const transactionsCents = transactions.reduce(
+      (total, transaction) => total + toCents(transaction.amount),
       0,
     );
-    const incomesTotal = decimalToNumber(incomes._sum.amount);
-    const asideExpensesTotal = decimalToNumber(asideExpenses._sum.amount);
+    const incomesCents = toCents(incomes._sum.amount);
+    const asideExpensesCents = toCents(asideExpenses._sum.amount);
 
     return {
       period: {
@@ -99,12 +100,13 @@ export class FindPeriodReportService {
         endedAt: period.endedAt ? formatDateOnly(period.endedAt) : null,
       },
       totals: {
-        salary: salaryAmount,
-        incomes: incomesTotal,
-        transactions: transactionsTotal,
-        asideExpenses: asideExpensesTotal,
-        available:
-          salaryAmount + incomesTotal - transactionsTotal - asideExpensesTotal,
+        salary: fromCents(salaryCents),
+        incomes: fromCents(incomesCents),
+        transactions: fromCents(transactionsCents),
+        asideExpenses: fromCents(asideExpensesCents),
+        available: fromCents(
+          salaryCents + incomesCents - transactionsCents - asideExpensesCents,
+        ),
       },
       byCategory: this.buildByCategory(
         transactions as PeriodReportTransaction[],
@@ -128,7 +130,7 @@ export class FindPeriodReportService {
       const subcategoryName = transaction.category.parent
         ? transaction.category.name
         : transaction.category.name;
-      const amount = decimalToNumber(transaction.amount);
+      const amount = toCents(transaction.amount);
       const root = roots.get(rootName) ?? {
         category: rootName,
         total: 0,
@@ -147,8 +149,11 @@ export class FindPeriodReportService {
 
     return Array.from(roots.values()).map((root) => ({
       category: root.category,
-      total: root.total,
-      children: Array.from(root.children.values()),
+      total: fromCents(root.total),
+      children: Array.from(root.children.values(), (child) => ({
+        subcategory: child.subcategory,
+        total: fromCents(child.total),
+      })),
     }));
   };
 }
