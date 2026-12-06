@@ -1,5 +1,4 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { addDays } from 'date-fns';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LoginDto } from '../dto/login.dto';
@@ -39,15 +38,21 @@ export class LoginAuthService {
 
     const tokens = await this.generateAuthTokensService.generateTokens(user);
 
+    await this.prisma.refreshToken.deleteMany({
+      where: { userId: user.id, expiresAt: { lt: new Date() } },
+    });
     await this.prisma.refreshToken.create({
       data: {
         userId: user.id,
         tokenHash: hashToken(tokens.refreshToken),
-        expiresAt: addDays(new Date(), 7),
+        expiresAt: tokens.refreshTokenExpiresAt,
       },
     });
 
-    return tokens;
+    return {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+    };
   };
 
   private rejectInvalidCredentials = async (email: string) => {
