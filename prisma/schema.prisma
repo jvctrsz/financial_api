@@ -149,6 +149,7 @@ model Transaction {
   @@index([categoryId])
   @@index([cardId])
   @@index([installmentExpenseId])
+  @@unique([fixedExpenseId, periodId])
   @@index([fixedExpenseId])
   @@map("transactions")
 }

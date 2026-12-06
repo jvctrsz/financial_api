@@ -13,6 +13,7 @@ export type MockPrismaService = {
   };
   transaction: {
     findFirst: jest.Mock;
+    deleteMany: jest.Mock;
     updateMany: jest.Mock;
   };
   $executeRaw: jest.Mock;
@@ -36,12 +37,13 @@ export const makePrisma = (): MockPrismaService => {
     },
     transaction: {
       findFirst: jest.fn(),
+      deleteMany: jest.fn(),
       updateMany: jest.fn(),
     },
     $executeRaw: jest.fn(),
     $queryRaw: jest.fn(),
-    $transaction: jest.fn(<T>(callback: (tx: MockPrismaService) => Promise<T>) =>
-      callback(prisma),
+    $transaction: jest.fn(
+      <T>(callback: (tx: MockPrismaService) => Promise<T>) => callback(prisma),
     ),
   };
 

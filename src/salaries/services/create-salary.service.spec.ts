@@ -70,7 +70,9 @@ describe('CreateSalaryService', () => {
         referenceMonth: new Date('2025-05-01T00:00:00.000Z'),
       },
     });
-    expect(linkOrphanInstallmentsService.linkOrphanInstallments).toHaveBeenCalledWith(
+    expect(
+      linkOrphanInstallmentsService.linkOrphanInstallments,
+    ).toHaveBeenCalledWith(
       {
         userId: 'user-1',
         periodId: 'period-1',
@@ -89,9 +91,7 @@ describe('CreateSalaryService', () => {
       },
       prisma,
     );
-    expect(
-      prisma.salaryPeriod.create.mock.invocationCallOrder[0],
-    ).toBeLessThan(
+    expect(prisma.salaryPeriod.create.mock.invocationCallOrder[0]).toBeLessThan(
       linkOrphanInstallmentsService.linkOrphanInstallments.mock
         .invocationCallOrder[0],
     );
@@ -159,7 +159,9 @@ describe('CreateSalaryService', () => {
       where: { id: 'period-may' },
       data: { endedAt: new Date('2025-06-05T00:00:00.000Z') },
     });
-    expect(linkOrphanInstallmentsService.linkOrphanInstallments).toHaveBeenCalledWith(
+    expect(
+      linkOrphanInstallmentsService.linkOrphanInstallments,
+    ).toHaveBeenCalledWith(
       {
         userId: 'user-1',
         periodId: 'period-june',
@@ -235,5 +237,76 @@ describe('CreateSalaryService', () => {
     await expect(
       service.createSalary('user-1', { amount: 5000, paidAt: '2025-05-07' }),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('deve travar os salarios do usuario antes de qualquer escrita', async () => {
+    prisma.salary.create.mockResolvedValue({
+      id: 'salary-1',
+      paidAt: new Date('2025-05-07T00:00:00.000Z'),
+    });
+    prisma.salaryPeriod.findFirst.mockResolvedValue(null);
+    prisma.salaryPeriod.create.mockResolvedValue({
+      id: 'period-1',
+      referenceMonth: new Date('2025-05-01T00:00:00.000Z'),
+    });
+
+    await service.createSalary('user-1', {
+      amount: 5000,
+      paidAt: '2025-05-07',
+    });
+
+    const [lockSql] = prisma.$executeRaw.mock.calls[0] as [
+      TemplateStringsArray,
+      string,
+    ];
+    expect(lockSql.join('?')).toContain('pg_advisory_xact_lock');
+    expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      prisma.salary.create.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('deve mover para o novo periodo as transacoes do periodo anterior a partir do paidAt, exceto gastos fixos', async () => {
+    const paidAt = new Date('2025-06-06T00:00:00.000Z');
+    prisma.salary.create.mockResolvedValue({ id: 'salary-june', paidAt });
+    prisma.salaryPeriod.findFirst
+      .mockResolvedValueOnce({ id: 'period-may' })
+      .mockResolvedValueOnce(null);
+    prisma.salaryPeriod.create.mockResolvedValue({
+      id: 'period-june',
+      referenceMonth: new Date('2025-06-01T00:00:00.000Z'),
+    });
+
+    await service.createSalary('user-1', {
+      amount: 5000,
+      paidAt: '2025-06-06',
+    });
+
+    expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+      where: {
+        periodId: 'period-may',
+        fixedExpenseId: null,
+        transactionDate: { gte: paidAt },
+      },
+      data: { periodId: 'period-june' },
+    });
+  });
+
+  it('nao deve mover transacoes quando nao houver periodo anterior', async () => {
+    prisma.salary.create.mockResolvedValue({
+      id: 'salary-1',
+      paidAt: new Date('2025-05-07T00:00:00.000Z'),
+    });
+    prisma.salaryPeriod.findFirst.mockResolvedValue(null);
+    prisma.salaryPeriod.create.mockResolvedValue({
+      id: 'period-1',
+      referenceMonth: new Date('2025-05-01T00:00:00.000Z'),
+    });
+
+    await service.createSalary('user-1', {
+      amount: 5000,
+      paidAt: '2025-05-07',
+    });
+
+    expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
   });
 });

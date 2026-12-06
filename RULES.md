@@ -332,10 +332,19 @@ ordem:
    `novoSalary.paidAt - 1 dia`.
 4. Criar o novo `SalaryPeriod`. Seu `endedAt` será `NULL` quando não houver período
    posterior; caso exista, será `periodoPosterior.startedAt - 1 dia`.
+4.1. Se houver período anterior, mover para o novo período as transações do período
+   anterior com `transactionDate >= novoSalary.paidAt`, exceto as geradas por
+   `FixedExpense` (cada período tem a sua ocorrência própria). Cobre o salário
+   cadastrado com atraso: compras feitas entre o `paidAt` e o cadastro estavam no
+   período anterior e passam a debitar o período correto (seção 7, cálculo do `periodId`).
 5. Chamar `LinkOrphanInstallmentsService` passando o `periodId` recém-criado e o `referenceMonth`.
 6. Chamar `GenerateFixedExpenseTransactionsService` passando o `periodId` recém-criado — gera uma `Transaction` para cada `FixedExpense` ativo do usuário (`deletedAt IS NULL` e, se `endMonth` estiver definido, `endMonth >= referenceMonth` do novo período). Ver seção 8.1.
 
 > **Atomicidade:** a partir da introdução do passo 6, todos os passos 1–6 devem ser executados dentro de uma única `prisma.$transaction`. Com mais passos e múltiplas escritas (potencialmente N transações de gastos fixos), uma falha no meio do fluxo não pode deixar o sistema em estado inconsistente (ex: `SalaryPeriod` criado sem as despesas fixas correspondentes, ou vice-versa). Se qualquer passo falhar, toda a operação deve ser revertida.
+
+> **Concorrência:** criação e remoção de salário começam com `pg_advisory_xact_lock(hashtext(userId))` dentro da transação, serializando as operações de salário do mesmo usuário. Sem isso, dois cadastros simultâneos com datas diferentes podiam ler o mesmo "período anterior" e gerar períodos sobrepostos.
+
+> **Um salário por mês:** o sistema assume no máximo um salário por mês (`referenceMonth` identifica o período do mês para gastos fixos, entradas, gastos à parte e parcelas futuras). Dois salários no mesmo mês (ex.: adiantamento + salário) **não são suportados** hoje — feature futura, ver `TODO.md`.
 
 > **Nota (modelo híbrido, seção 8):** transações comuns continuam exigindo período vigente. Já qualquer parcela de `InstallmentExpense`, inclusive a primeira e as históricas, pode nascer com `periodId = NULL` quando ainda não existir um período correspondente. O `LinkOrphanInstallmentsService` faz o vínculo quando esse período for cadastrado.
 
@@ -369,6 +378,9 @@ Diferente da regra geral de imutabilidade, o **salário mais recente** cadastrad
 1. O salário deve ser o mais recente do usuário (`endedAt IS NULL` no `SalaryPeriod` correspondente).
 2. Buscar transações **ativas** (`deletedAt IS NULL`) de `DEBIT`, `PIX`, `CREDIT` **ou a parcela 0 (mês corrente) de `InstallmentExpense`** vinculadas a esse `periodId`. Se existir **qualquer uma**, **bloquear a remoção** com erro claro orientando o usuário a remover (soft delete) essas transações antes. Transações **soft-deletadas não contam para esta validação** — elas não impactam saldo (seção 11) e por isso não devem impedir a correção do salário.
 3. **Parcelas futuras** (índice ≥ 1) de `InstallmentExpense` vinculadas a esse `periodId`, ativas ou soft-deletadas, **não bloqueiam** a remoção — elas serão desvinculadas automaticamente (ver fluxo abaixo), já que representam compromissos projetados para o futuro, não eventos já realizados no período.
+4. **Transações de `FixedExpense`** do período não entram na validação 2: foram geradas automaticamente pelo próprio cadastro do salário, então são **apagadas (hard delete)** junto com o período e voltam a ser geradas quando o salário for recadastrado. **Exceção:** se alguma ocorrência ativa já estiver marcada como paga (`paid = true`), a remoção é bloqueada — o usuário deve excluir essa ocorrência antes (não existe "desmarcar pago").
+
+> **Limitação conhecida:** uma ocorrência gerada por `CreateFixedExpenseService` com `startInCurrentPeriod = true` cuja data seja anterior à criação do `FixedExpense` não é regerada ao recadastrar o salário (a trava "não gerar ocorrência anterior à criação", seção 8.1, vale para a geração disparada pelo salário).
 
 **Identificação da "parcela 0":** é a `Transaction` cujo `installmentExpenseId` aponta para um `InstallmentExpense` e cujo `transactionDate` cai no mesmo mês do `startMonth` daquele `InstallmentExpense` (`date_trunc('month', transaction.transaction_date) = date_trunc('month', installment_expense.start_month)`). Todas as demais parcelas do mesmo `installmentExpenseId` são "futuras" para efeito desta seção.
 
@@ -379,6 +391,9 @@ Diferente da regra geral de imutabilidade, o **salário mais recente** cadastrad
 2. Buscar transações ATIVAS (deletedAt IS NULL) de DEBIT, PIX, CREDIT
    ou parcela 0 de InstallmentExpense, vinculadas ao periodId
    → Se existir alguma, lançar erro e abortar (nenhuma alteração é feita)
+2.1. Se existir transação ATIVA de FixedExpense com paid = true no periodId,
+   lançar erro e abortar
+2.2. Apagar (hard delete) todas as transações de FixedExpense do periodId
 3. Chamar `UnlinkOrphanInstallmentsService(periodId)` — desvincula TODAS as
    transações vinculadas a esse período que não podem permanecer referenciando
    um SalaryPeriod que será hard-deletado:
@@ -669,6 +684,8 @@ A geração é dividida em dois services com responsabilidades distintas, seguin
 **`GenerateFixedExpenseTransactionsService`** — orquestrador, chamado pelo `CreateSalaryService` (passo 6, seção 6) após a criação do novo `SalaryPeriod`. Busca todos os `FixedExpense` ativos do usuário (`deletedAt IS NULL`, e `endMonth IS NULL OR endMonth >= referenceMonth` do novo período) e chama o gerador individual com `referenceMonth` e `Salary.paidAt`.
 
 Para `FixedExpense` via `CREDIT`, `billingDate` é calculado com `calculateCreditBillingDate(occurrenceDate, card.closingDay)`: antes do fechamento cai no primeiro dia do mês corrente; no dia do fechamento ou depois cai no primeiro dia do mês seguinte. Para `PIX` e `DEBIT`, `billingDate = occurrenceDate`. Em todos os casos, `transactionDate = occurrenceDate`.
+
+> **Idempotência:** no máximo uma `Transaction` por `(fixedExpenseId, periodId)`, garantida por índice único no banco. O orquestrador ignora `FixedExpense` que já tenham transação no período (inclusive soft-deletada), então rodar a geração duas vezes para o mesmo período não duplica nada.
 
 > **Sem cenário de órfão em gasto fixo:** `FixedExpense` nunca gera `Transaction` com `periodId = NULL`, pois sua geração só ocorre quando o `SalaryPeriod` já existe. Isso é diferente de `InstallmentExpense`, cujas parcelas históricas ou futuras podem aguardar vínculo.
 

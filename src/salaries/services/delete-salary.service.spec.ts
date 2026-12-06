@@ -286,4 +286,51 @@ describe('DeleteSalaryService', () => {
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
   });
+
+  it('nao deve contar transacoes de gasto fixo como bloqueio', async () => {
+    await service.deleteSalary('user-1', salary.id);
+
+    const [[query]] = prisma.$queryRaw.mock.calls as [[{ sql: string }]];
+    expect(query.sql).toContain('t."fixedExpenseId" IS NULL');
+  });
+
+  it('deve apagar as transacoes de gasto fixo do periodo antes do hard delete', async () => {
+    await service.deleteSalary('user-1', salary.id);
+
+    expect(prisma.transaction.deleteMany).toHaveBeenCalledWith({
+      where: { periodId: period.id, fixedExpenseId: { not: null } },
+    });
+    expect(
+      prisma.transaction.deleteMany.mock.invocationCallOrder[0],
+    ).toBeLessThan(prisma.salaryPeriod.delete.mock.invocationCallOrder[0]);
+  });
+
+  it('deve bloquear quando houver gasto fixo ativo marcado como pago no periodo', async () => {
+    prisma.transaction.findFirst.mockResolvedValue({ id: 'fixed-paid' });
+
+    await expect(
+      service.deleteSalary('user-1', salary.id),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(prisma.transaction.findFirst).toHaveBeenCalledWith({
+      where: {
+        periodId: period.id,
+        fixedExpenseId: { not: null },
+        paid: true,
+        deletedAt: null,
+      },
+    });
+    expect(prisma.transaction.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.salaryPeriod.delete).not.toHaveBeenCalled();
+  });
+
+  it('deve travar os salarios do usuario', async () => {
+    await service.deleteSalary('user-1', salary.id);
+
+    const [lockSql] = prisma.$executeRaw.mock.calls[0] as [
+      TemplateStringsArray,
+      string,
+    ];
+    expect(lockSql.join('?')).toContain('pg_advisory_xact_lock');
+  });
 });

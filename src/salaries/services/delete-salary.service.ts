@@ -7,6 +7,7 @@ import { Prisma, TransactionType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { UnlinkOrphanInstallmentsService } from '../../transactions/services/unlink-orphan-installments.service';
 import { subUtcDateOnlyDays } from '../utils/date-only.util';
+import { lockUserSalaries } from '../utils/salary-lock.util';
 
 type BlockingTransaction = {
   id: string;
@@ -21,6 +22,8 @@ export class DeleteSalaryService {
 
   deleteSalary = async (userId: string, salaryId: string) =>
     this.prisma.$transaction(async (tx) => {
+      await lockUserSalaries(tx, userId);
+
       const salaryBeingDeleted = await tx.salary.findFirst({
         where: {
           id: salaryId,
@@ -57,6 +60,7 @@ export class DeleteSalaryService {
             ON ie.id = t."installmentExpenseId"
           WHERE t."periodId" = ${periodBeingDeleted.id}::uuid
             AND t."deletedAt" IS NULL
+            AND t."fixedExpenseId" IS NULL
             AND t."type" IN (
               ${TransactionType.CREDIT}::"TransactionType",
               ${TransactionType.DEBIT}::"TransactionType",
@@ -75,6 +79,28 @@ export class DeleteSalaryService {
           'Não é permitido remover salário com transações CREDIT, DEBITO ou PIX vinculadas ao período.',
         );
       }
+
+      const paidFixedExpenseTransaction = await tx.transaction.findFirst({
+        where: {
+          periodId: periodBeingDeleted.id,
+          fixedExpenseId: { not: null },
+          paid: true,
+          deletedAt: null,
+        },
+      });
+
+      if (paidFixedExpenseTransaction) {
+        throw new BadRequestException(
+          'Não é permitido remover salário com gastos fixos já marcados como pagos no período. Exclua essas ocorrências antes.',
+        );
+      }
+
+      await tx.transaction.deleteMany({
+        where: {
+          periodId: periodBeingDeleted.id,
+          fixedExpenseId: { not: null },
+        },
+      });
 
       await this.unlinkOrphanInstallmentsService.unlinkOrphanInstallments(
         {
