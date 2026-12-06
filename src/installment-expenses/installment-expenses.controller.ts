@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
   Req,
   UseGuards,
@@ -60,7 +61,7 @@ export class InstallmentExpensesController {
   @Throttle(WRITE_RATE_LIMIT)
   delete(
     @Req() request: AuthenticatedRequest,
-    @Param('id') installmentExpenseId: string,
+    @Param('id', ParseUUIDPipe) installmentExpenseId: string,
   ) {
     return this.deleteInstallmentExpenseService.deleteInstallmentExpense(
       request.user.id,

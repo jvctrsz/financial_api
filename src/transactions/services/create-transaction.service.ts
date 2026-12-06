@@ -58,24 +58,37 @@ export class CreateTransactionService {
     prismaClient: PrismaTransactionClient = this.prisma,
   ) => {
     return prismaClient.transaction.create({
-      data: {
-        userId: params.userId,
-        categoryId: params.categoryId,
-        cardId: params.cardId,
-        installmentExpenseId: params.installmentExpenseId ?? null,
-        fixedExpenseId: params.fixedExpenseId ?? null,
-        installmentNumber: params.installmentNumber ?? null,
-        periodId: params.periodId,
-        type: params.type,
-        amount: params.amount,
-        description: params.description,
-        transactionDate: params.transactionDate,
-        billingDate: params.billingDate,
-        paid: params.paid ?? null,
-        deletedAt: null,
-      },
+      data: this.toInternalTransactionData(params),
     });
   };
+
+  createManyTransactionsInternal = async (
+    paramsList: InternalCreateTransactionParams[],
+    prismaClient: PrismaTransactionClient = this.prisma,
+  ) => {
+    return prismaClient.transaction.createMany({
+      data: paramsList.map(this.toInternalTransactionData),
+    });
+  };
+
+  private toInternalTransactionData = (
+    params: InternalCreateTransactionParams,
+  ) => ({
+    userId: params.userId,
+    categoryId: params.categoryId,
+    cardId: params.cardId,
+    installmentExpenseId: params.installmentExpenseId ?? null,
+    fixedExpenseId: params.fixedExpenseId ?? null,
+    installmentNumber: params.installmentNumber ?? null,
+    periodId: params.periodId,
+    type: params.type,
+    amount: params.amount,
+    description: params.description,
+    transactionDate: params.transactionDate,
+    billingDate: params.billingDate,
+    paid: params.paid ?? null,
+    deletedAt: null,
+  });
 
   private findSubcategory = async (userId: string, categoryId: string) => {
     const category = await this.prisma.category.findFirst({

@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
   Req,
   UseGuards,
@@ -58,7 +59,10 @@ export class SalariesController {
 
   @Delete(':id')
   @Throttle(WRITE_RATE_LIMIT)
-  delete(@Req() request: AuthenticatedRequest, @Param('id') salaryId: string) {
+  delete(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) salaryId: string,
+  ) {
     return this.deleteSalaryService.deleteSalary(request.user.id, salaryId);
   }
 }

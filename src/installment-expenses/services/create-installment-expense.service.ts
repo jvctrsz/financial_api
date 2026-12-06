@@ -16,6 +16,7 @@ import { CreateTransactionService } from '../../transactions/services/create-tra
 import { CreateInstallmentExpenseDto } from '../dto/create-installment-expense.dto';
 
 const toCents = (value: number): number => Math.round(value * 100);
+const monthKey = (date: Date): string => date.toISOString().slice(0, 7);
 type PrismaTransactionClient = PrismaService | Prisma.TransactionClient;
 
 @Injectable()
@@ -58,36 +59,41 @@ export class CreateInstallmentExpenseService {
         },
       });
 
-      for (let index = 0; index < dto.totalInstallments; index += 1) {
-        const baseDate = addUtcMonthsClamped(purchaseDate, index);
-        const billingDate = this.calculateInstallmentBillingDate(
-          baseDate,
-          card,
-        );
-        const periodId =
-          index === 0
-            ? await this.resolveCurrentInstallmentPeriodId(tx, userId, baseDate)
-            : await this.resolveFutureInstallmentPeriodId(tx, userId, baseDate);
+      const baseDates = amounts.map((_, index) =>
+        addUtcMonthsClamped(purchaseDate, index),
+      );
+      const currentPeriodId = await this.resolveCurrentInstallmentPeriodId(
+        tx,
+        userId,
+        purchaseDate,
+      );
+      const futurePeriodIds = await this.findFuturePeriodIdsByMonth(
+        tx,
+        userId,
+        baseDates.slice(1),
+      );
 
-        await this.createTransactionService.createTransactionInternal(
-          {
-            userId,
-            categoryId: category.id,
-            cardId: card?.id ?? null,
-            installmentExpenseId: installmentExpense.id,
-            fixedExpenseId: null,
-            installmentNumber: index + 1,
-            paid: null,
-            periodId,
-            type,
-            amount: amounts[index],
-            description: `${dto.description} — Parcela ${index + 1}/${dto.totalInstallments}`,
-            transactionDate: baseDate,
-            billingDate,
-          },
-          tx,
-        );
-      }
+      await this.createTransactionService.createManyTransactionsInternal(
+        baseDates.map((baseDate, index) => ({
+          userId,
+          categoryId: category.id,
+          cardId: card?.id ?? null,
+          installmentExpenseId: installmentExpense.id,
+          fixedExpenseId: null,
+          installmentNumber: index + 1,
+          paid: null,
+          periodId:
+            index === 0
+              ? currentPeriodId
+              : (futurePeriodIds.get(monthKey(baseDate)) ?? null),
+          type,
+          amount: amounts[index],
+          description: `${dto.description} — Parcela ${index + 1}/${dto.totalInstallments}`,
+          transactionDate: baseDate,
+          billingDate: this.calculateInstallmentBillingDate(baseDate, card),
+        })),
+        tx,
+      );
 
       return installmentExpense;
     });
@@ -240,18 +246,25 @@ export class CreateInstallmentExpenseService {
     return period?.id ?? null;
   };
 
-  private resolveFutureInstallmentPeriodId = async (
+  private findFuturePeriodIdsByMonth = async (
     tx: PrismaTransactionClient,
     userId: string,
-    baseDate: Date,
+    baseDates: Date[],
   ) => {
-    const period = await tx.salaryPeriod.findFirst({
+    if (!baseDates.length) {
+      return new Map<string, string>();
+    }
+
+    const periods = await tx.salaryPeriod.findMany({
       where: {
         userId,
-        referenceMonth: firstDayOfUtcMonth(baseDate),
+        referenceMonth: { in: baseDates.map(firstDayOfUtcMonth) },
       },
+      select: { id: true, referenceMonth: true },
     });
 
-    return period?.id ?? null;
+    return new Map(
+      periods.map((period) => [monthKey(period.referenceMonth), period.id]),
+    );
   };
 }

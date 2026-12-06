@@ -1,4 +1,5 @@
 import { IsOptional, IsUUID, Matches } from 'class-validator';
+import { YEAR_MONTH_REGEX } from '../../shared/constants/validation.constants';
 
 export class FindAllTransactionsQueryDto {
   @IsOptional()
@@ -6,6 +7,6 @@ export class FindAllTransactionsQueryDto {
   periodId?: string;
 
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}$/)
+  @Matches(YEAR_MONTH_REGEX)
   billingMonth?: string;
 }

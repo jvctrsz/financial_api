@@ -206,7 +206,7 @@ model FixedExpense {
 model Income {
   id               String    @id @default(uuid(7)) @db.Uuid
   userId           String    @db.Uuid
-  amount           Decimal   @db.Decimal(10, 2)
+  amount           Decimal   @db.Decimal(12, 2)
   description      String
   month            DateTime  @db.Date
   includeInBalance Boolean   @default(false)

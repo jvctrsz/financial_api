@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
   Req,
   UseGuards,
@@ -60,7 +61,7 @@ export class FixedExpensesController {
   @Throttle(WRITE_RATE_LIMIT)
   delete(
     @Req() request: AuthenticatedRequest,
-    @Param('id') fixedExpenseId: string,
+    @Param('id', ParseUUIDPipe) fixedExpenseId: string,
   ) {
     return this.deleteFixedExpenseService.deleteFixedExpense(
       request.user.id,

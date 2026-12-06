@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Req,
@@ -58,7 +59,7 @@ export class CardsController {
   @Throttle(WRITE_RATE_LIMIT)
   update(
     @Req() request: AuthenticatedRequest,
-    @Param('id') cardId: string,
+    @Param('id', ParseUUIDPipe) cardId: string,
     @Body() dto: UpdateCardDto,
   ) {
     return this.updateCardService.updateCard(request.user.id, cardId, dto);
@@ -66,13 +67,19 @@ export class CardsController {
 
   @Delete(':id')
   @Throttle(WRITE_RATE_LIMIT)
-  delete(@Req() request: AuthenticatedRequest, @Param('id') cardId: string) {
+  delete(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) cardId: string,
+  ) {
     return this.deleteCardService.deleteCard(request.user.id, cardId);
   }
 
   @Patch('default/:id')
   @Throttle(WRITE_RATE_LIMIT)
-  change(@Req() request: AuthenticatedRequest, @Param('id') cardId: string) {
+  change(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) cardId: string,
+  ) {
     return this.changeDefaultCardService.changeDefaultCard(
       request.user.id,
       cardId,

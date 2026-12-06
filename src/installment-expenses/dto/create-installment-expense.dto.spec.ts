@@ -1,31 +1,32 @@
-import { InstallmentPaymentMethod } from '@prisma/client';
-import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
 import { CreateInstallmentExpenseDto } from './create-installment-expense.dto';
 
-const makeDto = (): CreateInstallmentExpenseDto =>
-  Object.assign(new CreateInstallmentExpenseDto(), {
-    description: 'Notebook',
-    totalAmount: 900,
-    installmentAmount: 300,
-    totalInstallments: 3,
-    paymentMethod: InstallmentPaymentMethod.CREDIT_CARD,
-    purchaseDate: '2026-04-20',
-    categoryId: '550e8400-e29b-41d4-a716-446655440000',
-  });
+const errorsFor = (overrides: Record<string, unknown>) =>
+  validateSync(
+    plainToInstance(CreateInstallmentExpenseDto, {
+      description: 'Notebook',
+      totalAmount: 711.55,
+      installmentAmount: 71.155,
+      totalInstallments: 10,
+      paymentMethod: 'BOLETO',
+      purchaseDate: '2025-07-07',
+      categoryId: '0198f1b2-7c4a-7d3e-8f00-123456789abc',
+      ...overrides,
+    }),
+  ).map((error) => error.property);
 
 describe('CreateInstallmentExpenseDto', () => {
-  it('deve aceitar purchaseDate ISO obrigatoria', async () => {
-    await expect(validate(makeDto())).resolves.toHaveLength(0);
+  it('aceita payload valido com installmentAmount fracionado', () => {
+    expect(errorsFor({})).toEqual([]);
   });
 
-  it('deve rejeitar purchaseDate ausente ou invalida', async () => {
-    const missingPurchaseDate = makeDto();
-    const invalidPurchaseDate = makeDto();
-
-    Object.assign(missingPurchaseDate, { purchaseDate: undefined });
-    invalidPurchaseDate.purchaseDate = '20/04/2026';
-
-    await expect(validate(missingPurchaseDate)).resolves.not.toHaveLength(0);
-    await expect(validate(invalidPurchaseDate)).resolves.not.toHaveLength(0);
+  it.each([
+    ['totalInstallments', 73],
+    ['totalAmount', 10.001],
+    ['totalAmount', 10_000_000_000],
+    ['description', 'a'.repeat(256)],
+  ])('rejeita %s = %p', (property, value) => {
+    expect(errorsFor({ [property]: value })).toEqual([property]);
   });
 });

@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   Req,
@@ -57,7 +58,10 @@ export class IncomesController {
 
   @Delete(':id')
   @Throttle(WRITE_RATE_LIMIT)
-  delete(@Req() request: AuthenticatedRequest, @Param('id') incomeId: string) {
+  delete(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) incomeId: string,
+  ) {
     return this.deleteIncomeService.deleteIncome(request.user.id, incomeId);
   }
 }

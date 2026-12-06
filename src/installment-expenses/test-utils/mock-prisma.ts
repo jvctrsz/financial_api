@@ -15,9 +15,11 @@ export type MockPrismaService = {
   };
   salaryPeriod: {
     findFirst: jest.Mock;
+    findMany: jest.Mock;
   };
   transaction: {
     create: jest.Mock;
+    createMany: jest.Mock;
     updateMany: jest.Mock;
     delete: jest.Mock;
   };
@@ -41,9 +43,11 @@ export const makePrisma = (): MockPrismaService => {
     },
     salaryPeriod: {
       findFirst: jest.fn(),
+      findMany: jest.fn(),
     },
     transaction: {
       create: jest.fn(),
+      createMany: jest.fn(),
       updateMany: jest.fn(),
       delete: jest.fn(),
     },

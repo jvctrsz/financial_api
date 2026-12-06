@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { TransactionType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { parseDateOnly } from '../../salaries/utils/date-only.util';
+import { YEAR_MONTH_REGEX } from '../../shared/constants/validation.constants';
 import { decimalToNumber, formatMonth } from './report-utils';
 
 type BillingTransaction = {
@@ -22,7 +23,7 @@ export class FindBillingReportService {
   constructor(private readonly prisma: PrismaService) {}
 
   findBillingReport = async (userId: string, month: string) => {
-    if (!/^\d{4}-\d{2}$/.test(month)) {
+    if (!YEAR_MONTH_REGEX.test(month ?? '')) {
       throw new BadRequestException('Informe month no formato YYYY-MM.');
     }
 

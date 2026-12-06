@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Req,
@@ -64,7 +65,7 @@ export class AsideExpensesController {
   @Throttle(WRITE_RATE_LIMIT)
   delete(
     @Req() request: AuthenticatedRequest,
-    @Param('id') asideExpenseId: string,
+    @Param('id', ParseUUIDPipe) asideExpenseId: string,
   ) {
     return this.deleteAsideExpenseService.deleteAsideExpense(
       request.user.id,
@@ -76,7 +77,7 @@ export class AsideExpensesController {
   @Throttle(WRITE_RATE_LIMIT)
   finish(
     @Req() request: AuthenticatedRequest,
-    @Param('id') asideExpenseId: string,
+    @Param('id', ParseUUIDPipe) asideExpenseId: string,
     @Body() dto: FinishAsideExpenseDto,
   ) {
     return this.finishAsideExpenseService.finishAsideExpense(

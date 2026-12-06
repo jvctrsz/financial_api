@@ -4,6 +4,7 @@
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -69,7 +70,7 @@ export class TransactionsController {
   @Throttle(WRITE_RATE_LIMIT)
   delete(
     @Req() request: AuthenticatedRequest,
-    @Param('id') transactionId: string,
+    @Param('id', ParseUUIDPipe) transactionId: string,
   ) {
     return this.deleteTransactionService.deleteTransaction(
       request.user.id,
@@ -81,7 +82,7 @@ export class TransactionsController {
   @Throttle(WRITE_RATE_LIMIT)
   pay(
     @Req() request: AuthenticatedRequest,
-    @Param('id') transactionId: string,
+    @Param('id', ParseUUIDPipe) transactionId: string,
   ) {
     return this.payTransactionService.payTransaction(
       request.user.id,
@@ -89,4 +90,3 @@ export class TransactionsController {
     );
   }
 }
-

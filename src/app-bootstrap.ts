@@ -1,6 +1,8 @@
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
+import { HttpAdapterHost } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { PrismaExceptionFilter } from './shared/filters/prisma-exception.filter';
 
 export const getFrontendOrigins = (frontendUrl = process.env.FRONTEND_URL) => {
   const origins = frontendUrl
@@ -32,6 +34,9 @@ export const configureApp = (app: INestApplication) => {
     origin: getFrontendOrigins(),
     credentials: true,
   });
+  app.useGlobalFilters(
+    new PrismaExceptionFilter(app.get(HttpAdapterHost).httpAdapter),
+  );
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
