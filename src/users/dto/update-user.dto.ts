@@ -5,6 +5,7 @@ import {
   IsString,
   MinLength,
 } from 'class-validator';
+import { NormalizeEmail } from '../../shared/decorators/normalize-email.decorator';
 
 export class UpdateUserDto {
   @IsOptional()
@@ -13,6 +14,7 @@ export class UpdateUserDto {
   name?: string;
 
   @IsOptional()
+  @NormalizeEmail()
   @IsEmail()
   email?: string;
 
@@ -20,4 +22,8 @@ export class UpdateUserDto {
   @IsString()
   @MinLength(8)
   password?: string;
+
+  @IsOptional()
+  @IsString()
+  currentPassword?: string;
 }

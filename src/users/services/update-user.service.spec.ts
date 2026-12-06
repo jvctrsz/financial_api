@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
@@ -13,10 +14,16 @@ describe('UpdateUserService', () => {
   let prisma: MockPrismaService;
   let service: UpdateUserService;
 
-  const currentUser = {
-    id: 'user-1',
-    email: 'joao@example.com',
-  };
+  const currentPassword = 'current-password';
+  let currentUser: { id: string; email: string; passwordHash: string };
+
+  beforeAll(async () => {
+    currentUser = {
+      id: 'user-1',
+      email: 'joao@example.com',
+      passwordHash: await argon2.hash(currentPassword),
+    };
+  });
 
   const publicUser = {
     id: 'user-1',
@@ -49,7 +56,10 @@ describe('UpdateUserService', () => {
       .mockResolvedValueOnce(currentUser)
       .mockResolvedValueOnce(null);
 
-    await service.updateUser('user-1', { email: 'novo@example.com' });
+    await service.updateUser('user-1', {
+      email: 'novo@example.com',
+      currentPassword,
+    });
 
     expect(prisma.user.findUnique).toHaveBeenNthCalledWith(2, {
       where: { email: 'novo@example.com' },
@@ -68,7 +78,10 @@ describe('UpdateUserService', () => {
       .mockResolvedValueOnce({ id: 'user-2' });
 
     await expect(
-      service.updateUser('user-1', { email: 'usado@example.com' }),
+      service.updateUser('user-1', {
+        email: 'usado@example.com',
+        currentPassword,
+      }),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(prisma.user.update).not.toHaveBeenCalled();
   });
@@ -89,6 +102,7 @@ describe('UpdateUserService', () => {
 
     const result = await service.updateUser('user-1', {
       password: plainPassword,
+      currentPassword,
     });
 
     const savedHash = prisma.user.update.mock.calls[0][0].data.passwordHash;
@@ -97,9 +111,13 @@ describe('UpdateUserService', () => {
     expect(savedHash).not.toBe(plainPassword);
     await expect(argon2.verify(savedHash, plainPassword)).resolves.toBe(true);
     expect(result).not.toHaveProperty('passwordHash');
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1', revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 'user-1' },
-      data: { passwordHash: savedHash },
+      data: { passwordHash: savedHash, tokenVersion: { increment: 1 } },
       select: userPublicSelect,
     });
   });
@@ -117,5 +135,32 @@ describe('UpdateUserService', () => {
       BadRequestException,
     );
     expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['senha', { password: 'new-password-123' }],
+    ['email', { email: 'novo@example.com' }],
+  ])('deve exigir senha atual para trocar %s', async (_, dto) => {
+    await expect(service.updateUser('user-1', dto)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it('deve rejeitar senha atual incorreta', async () => {
+    await expect(
+      service.updateUser('user-1', {
+        password: 'new-password-123',
+        currentPassword: 'wrong-password',
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('nao deve exigir senha atual nem revogar sessoes ao trocar so o nome', async () => {
+    await service.updateUser('user-1', { name: 'Joao' });
+
+    expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
   });
 });
