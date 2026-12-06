@@ -7,7 +7,7 @@ import { Prisma, TransactionType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { UnlinkOrphanInstallmentsService } from '../../transactions/services/unlink-orphan-installments.service';
 import { subUtcDateOnlyDays } from '../utils/date-only.util';
-import { lockUserSalaries } from '../utils/salary-lock.util';
+import { lockUserScope } from '../../shared/helpers/user-lock.helper';
 
 type BlockingTransaction = {
   id: string;
@@ -22,7 +22,7 @@ export class DeleteSalaryService {
 
   deleteSalary = async (userId: string, salaryId: string) =>
     this.prisma.$transaction(async (tx) => {
-      await lockUserSalaries(tx, userId);
+      await lockUserScope(tx, 'salaries', userId);
 
       const salaryBeingDeleted = await tx.salary.findFirst({
         where: {

@@ -9,6 +9,8 @@ export type MockPrismaService = {
   transaction: {
     findFirst: jest.Mock;
   };
+  fixedExpense: { findFirst: jest.Mock };
+  installmentExpense: { findFirst: jest.Mock };
 };
 
 export const makePrisma = (): MockPrismaService => ({
@@ -22,4 +24,6 @@ export const makePrisma = (): MockPrismaService => ({
   transaction: {
     findFirst: jest.fn(),
   },
+  fixedExpense: { findFirst: jest.fn().mockResolvedValue(null) },
+  installmentExpense: { findFirst: jest.fn().mockResolvedValue(null) },
 });

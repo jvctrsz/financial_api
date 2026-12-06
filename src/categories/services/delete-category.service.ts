@@ -54,6 +54,24 @@ export class DeleteCategoryService {
           'Não é permitido deletar subcategoria com transações vinculadas.',
         );
       }
+
+      const activeExpenseWhere = { categoryId: category.id, deletedAt: null };
+      const [fixedExpense, installmentExpense] = await Promise.all([
+        this.prisma.fixedExpense.findFirst({
+          where: activeExpenseWhere,
+          select: { id: true },
+        }),
+        this.prisma.installmentExpense.findFirst({
+          where: activeExpenseWhere,
+          select: { id: true },
+        }),
+      ]);
+
+      if (fixedExpense || installmentExpense) {
+        throw new BadRequestException(
+          'Não é permitido deletar subcategoria usada por gasto fixo ou parcelado ativo.',
+        );
+      }
     }
 
     return this.prisma.category.update({

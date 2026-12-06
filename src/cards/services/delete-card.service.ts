@@ -36,6 +36,23 @@ export class DeleteCardService {
       );
     }
 
+    const [fixedExpense, installmentExpense] = await Promise.all([
+      this.prisma.fixedExpense.findFirst({
+        where: { cardId: card.id },
+        select: { id: true },
+      }),
+      this.prisma.installmentExpense.findFirst({
+        where: { cardId: card.id },
+        select: { id: true },
+      }),
+    ]);
+
+    if (fixedExpense || installmentExpense) {
+      throw new BadRequestException(
+        'Não é permitido deletar cartão vinculado a gasto fixo ou parcelado.',
+      );
+    }
+
     return this.prisma.card.delete({
       where: { id: card.id },
     });

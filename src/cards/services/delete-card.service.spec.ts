@@ -66,4 +66,26 @@ describe('DeleteCardService', () => {
     });
     expect(prisma.card.delete).not.toHaveBeenCalled();
   });
+
+  it.each(['fixedExpense', 'installmentExpense'] as const)(
+    'deve rejeitar delete de cartao vinculado a %s',
+    async (model) => {
+      prisma.card.findFirst.mockResolvedValue({
+        id: 'card-1',
+        userId: 'user-1',
+      });
+      prisma.transaction.findFirst.mockResolvedValue(null);
+      prisma[model].findFirst.mockResolvedValue({ id: 'expense-1' });
+
+      await expect(service.deleteCard('user-1', 'card-1')).rejects.toThrow(
+        'Não é permitido deletar cartão vinculado a gasto fixo ou parcelado.',
+      );
+
+      expect(prisma[model].findFirst).toHaveBeenCalledWith({
+        where: { cardId: 'card-1' },
+        select: { id: true },
+      });
+      expect(prisma.card.delete).not.toHaveBeenCalled();
+    },
+  );
 });

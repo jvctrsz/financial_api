@@ -208,4 +208,28 @@ describe('DeleteCategoryService', () => {
       },
     });
   });
+
+  it.each(['fixedExpense', 'installmentExpense'] as const)(
+    'deve rejeitar delete de subcategoria usada por %s ativo',
+    async (model) => {
+      prisma.category.findFirst.mockResolvedValue({
+        id: 'sub-1',
+        userId: 'user-1',
+        parentId: 'root-1',
+        children: [],
+      });
+      prisma.transaction.findFirst.mockResolvedValue(null);
+      prisma[model].findFirst.mockResolvedValue({ id: 'expense-1' });
+
+      await expect(
+        service.deleteCategory('user-1', 'sub-1'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(prisma[model].findFirst).toHaveBeenCalledWith({
+        where: { categoryId: 'sub-1', deletedAt: null },
+        select: { id: true },
+      });
+      expect(prisma.category.update).not.toHaveBeenCalled();
+    },
+  );
 });
