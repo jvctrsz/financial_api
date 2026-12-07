@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { makePrisma, MockPrismaService } from '../test-utils/mock-prisma';
 import { FindCurrentBalanceReportService } from './find-current-balance-report.service';
@@ -39,11 +39,16 @@ describe('FindCurrentBalanceReportService', () => {
     prisma.salaryPeriod.findFirst.mockResolvedValue(null);
 
     await expect(service.findCurrentBalance('user-1')).rejects.toThrow(
-      BadRequestException,
+      NotFoundException,
     );
-    await expect(service.findCurrentBalance('user-1')).rejects.toThrow(
-      'Nenhum período financeiro encontrado. Cadastre um salário antes de consultar o saldo.',
-    );
+    await expect(service.findCurrentBalance('user-1')).rejects.toMatchObject({
+      response: {
+        statusCode: 404,
+        code: 'NO_SALARY_PERIOD',
+        message:
+          'Nenhum período financeiro encontrado. Cadastre um salário antes de consultar o saldo.',
+      },
+    });
   });
 
   it('deve buscar o periodo atual usando startedAt <= hoje e endedAt >= hoje OR endedAt = null', async () => {

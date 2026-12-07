@@ -3,6 +3,18 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { parseDateOnly } from '../../salaries/utils/date-only.util';
 import { FindAllTransactionsQueryDto } from '../dto/find-all-transactions-query.dto';
 
+// Nomes vêm com a transação para o histórico não perder categoria ou cartão excluídos.
+const transactionInclude = {
+  category: {
+    select: {
+      id: true,
+      name: true,
+      parent: { select: { id: true, name: true } },
+    },
+  },
+  card: { select: { id: true, name: true } },
+};
+
 @Injectable()
 export class FindAllTransactionsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -30,6 +42,7 @@ export class FindAllTransactionsService {
           periodId: query.periodId,
           deletedAt: null,
         },
+        include: transactionInclude,
         orderBy: { transactionDate: 'desc' },
       });
     }
@@ -52,6 +65,7 @@ export class FindAllTransactionsService {
           lt: nextBillingMonthStart,
         },
       },
+      include: transactionInclude,
       orderBy: { billingDate: 'desc' },
     });
   };

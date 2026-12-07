@@ -3,6 +3,17 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { makePrisma, MockPrismaService } from '../test-utils/mock-prisma';
 import { FindAllTransactionsService } from './find-all-transactions.service';
 
+const include = {
+  category: {
+    select: {
+      id: true,
+      name: true,
+      parent: { select: { id: true, name: true } },
+    },
+  },
+  card: { select: { id: true, name: true } },
+};
+
 describe('FindAllTransactionsService', () => {
   let prisma: MockPrismaService;
   let service: FindAllTransactionsService;
@@ -24,6 +35,7 @@ describe('FindAllTransactionsService', () => {
         periodId: 'period-1',
         deletedAt: null,
       },
+      include,
       orderBy: { transactionDate: 'desc' },
     });
   });
@@ -40,6 +52,7 @@ describe('FindAllTransactionsService', () => {
           lt: new Date('2025-06-01T00:00:00.000Z'),
         },
       },
+      include,
       orderBy: { billingDate: 'desc' },
     });
   });

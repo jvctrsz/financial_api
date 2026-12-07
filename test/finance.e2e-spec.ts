@@ -50,6 +50,14 @@ describe('Salário, gastos fixos e parcelamento (e2e)', () => {
     await app.close();
   });
 
+  it('conta sem salário recebe NO_SALARY_PERIOD no saldo', async () => {
+    const response = await http(app)
+      .get('/reports/balance')
+      .set(bearer(token))
+      .expect(404);
+    expect(response.body).toMatchObject({ code: 'NO_SALARY_PERIOD' });
+  });
+
   it('fluxo completo de períodos, relatórios e exclusão do salário', async () => {
     const first = await http(app)
       .post('/salaries')
@@ -176,6 +184,19 @@ describe('Salário, gastos fixos e parcelamento (e2e)', () => {
       .expect(200);
     expect(list.body).toHaveLength(1);
     expect((list.body as object[])[0]).not.toHaveProperty('transactions');
+
+    expect((await transactionsOf(currentPeriodId))[0]).toMatchObject({
+      category: { name: 'Aluguel', parent: { name: 'Moradia' } },
+      card: null,
+    });
+
+    const salaries = await http(app)
+      .get('/salaries')
+      .set(bearer(token))
+      .expect(200);
+    expect(
+      (salaries.body as { periods: { id: string }[] }[])[0].periods,
+    ).toContainEqual(expect.objectContaining({ id: currentPeriodId }));
   });
 
   it('rejeita 73 parcelas e valor com 3 casas', async () => {

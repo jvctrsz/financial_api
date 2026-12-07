@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { todayAsUtcDateOnly } from '../../salaries/utils/date-only.util';
 import {
@@ -50,10 +54,14 @@ export class FindCurrentBalanceReportService {
       },
     })) as CurrentPeriodWithSalary | null;
 
+    // Estado normal de conta nova: o front usa o code para mostrar o onboarding.
     if (!currentPeriod) {
-      throw new BadRequestException(
-        'Nenhum período financeiro encontrado. Cadastre um salário antes de consultar o saldo.',
-      );
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'NO_SALARY_PERIOD',
+        message:
+          'Nenhum período financeiro encontrado. Cadastre um salário antes de consultar o saldo.',
+      });
     }
 
     if (!currentPeriod.salary) {
