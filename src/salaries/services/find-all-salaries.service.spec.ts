@@ -31,6 +31,17 @@ describe('FindAllSalariesService', () => {
 
     expect(prisma.salary.findMany).toHaveBeenCalledWith({
       where: { userId: 'user-1' },
+      include: {
+        periods: {
+          select: {
+            id: true,
+            startedAt: true,
+            endedAt: true,
+            referenceMonth: true,
+          },
+          orderBy: { startedAt: 'desc' },
+        },
+      },
       orderBy: { paidAt: 'desc' },
     });
   });

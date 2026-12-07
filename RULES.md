@@ -101,6 +101,7 @@ Decisão de arquitetura para evitar duplicação de lógica:
 - Email deve ser único no sistema.
 - Senha deve ser hasheada com **Argon2** antes de persistir. Nunca salvar plain text.
 - Retornar erro claro se email já estiver em uso.
+- O registro **não emite tokens**: retorna apenas o usuário (sem `passwordHash`). O cliente faz `POST /auth/login` em seguida para abrir a sessão. Decisão registrada em 06/12/2026.
 
 ### Model `RefreshToken`
 
@@ -967,7 +968,7 @@ Todos os módulos com regras de negócio devem ter testes unitários no service.
 - AsideExpense recorrente deve aparecer em todos os períodos dentro do intervalo.
 - AsideExpense não recorrente deve aparecer apenas no mês exato.
 - `GET /reports/balance` deve retornar saldo do período atual sem parâmetros.
-- `GET /reports/balance` deve retornar erro se nenhum período existir.
+- `GET /reports/balance` deve retornar 404 com `code: "NO_SALARY_PERIOD"` se nenhum período existir.
 
 ### Prioridade Normal
 
@@ -1097,7 +1098,7 @@ O `userId` é sempre extraído do token — nunca do body da requisição.
 | Método | Rota                | Descrição                                                               |
 | ------ | ------------------- | ----------------------------------------------------------------------- |
 | POST   | `/salaries`         | Registra salário e gera período financeiro                              |
-| GET    | `/salaries`         | Lista histórico de salários                                             |
+| GET    | `/salaries`         | Lista histórico de salários, cada um com `periods { id, startedAt, endedAt, referenceMonth }` |
 | GET    | `/salaries/current` | Retorna salário vigente hoje                                            |
 | DELETE | `/salaries/:id`     | Remove o salário mais recente (hard delete) e reabre o período anterior |
 
@@ -1114,7 +1115,7 @@ O `userId` é sempre extraído do token — nunca do body da requisição.
 | Método | Rota                                 | Descrição                                                 |
 | ------ | ------------------------------------ | --------------------------------------------------------- |
 | POST   | `/transactions`                      | Registra gasto (billingDate e periodId calculados)        |
-| GET    | `/transactions?periodId=uuid`        | Lista por período financeiro                              |
+| GET    | `/transactions?periodId=uuid`        | Lista por período financeiro, com `category { id, name, parent { id, name } }` e `card { id, name }` |
 | GET    | `/transactions?billingMonth=2025-05` | Lista por fatura do cartão                                |
 | DELETE | `/transactions/:id`                  | Soft delete                                               |
 | PATCH  | `/transactions/:id/pay`              | Marca como paga (somente Transaction com `paid` não nulo) |
@@ -1169,7 +1170,7 @@ O `userId` é sempre extraído do token — nunca do body da requisição.
 ```
 
 - `periodId` é retornado para permitir navegação ao relatório completo via `GET /reports/period/:periodId`.
-- Se nenhum período existir (usuário sem salário cadastrado), retornar erro orientando o cadastro do salário.
+- Se nenhum período existir (usuário sem salário cadastrado), retornar **404** com `code: "NO_SALARY_PERIOD"` e mensagem orientando o cadastro do salário. O front usa o `code` para mostrar o onboarding em vez de uma tela de erro.
 
 ---
 

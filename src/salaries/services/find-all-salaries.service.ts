@@ -8,6 +8,17 @@ export class FindAllSalariesService {
   findAllSalaries = async (userId: string) =>
     this.prisma.salary.findMany({
       where: { userId },
+      include: {
+        periods: {
+          select: {
+            id: true,
+            startedAt: true,
+            endedAt: true,
+            referenceMonth: true,
+          },
+          orderBy: { startedAt: 'desc' },
+        },
+      },
       orderBy: { paidAt: 'desc' },
     });
 }
