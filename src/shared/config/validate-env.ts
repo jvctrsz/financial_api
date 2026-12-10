@@ -19,5 +19,12 @@ export const validateEnv = (config: Record<string, unknown>) => {
     throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must differ');
   }
 
+  if (
+    config.COOKIE_CROSS_SITE !== undefined &&
+    !['', 'true', 'false'].includes(config.COOKIE_CROSS_SITE as string)
+  ) {
+    throw new Error('COOKIE_CROSS_SITE must be true or false');
+  }
+
   return config;
 };
