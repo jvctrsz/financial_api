@@ -25,6 +25,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      COOKIE_CROSS_SITE: "false"
       REDIS_URL: redis://redis:6379
     env_file:
       - ./.env

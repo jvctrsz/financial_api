@@ -25,4 +25,27 @@ describe('validateEnv', () => {
   ])('deve recusar segredo %s', (_, config, message) => {
     expect(() => validateEnv(config)).toThrow(message);
   });
+
+  it.each(['true', 'false', ''])(
+    'deve aceitar COOKIE_CROSS_SITE=%p',
+    (value) => {
+      const config = {
+        JWT_ACCESS_SECRET: access,
+        JWT_REFRESH_SECRET: refresh,
+        COOKIE_CROSS_SITE: value,
+      };
+
+      expect(validateEnv(config)).toBe(config);
+    },
+  );
+
+  it('deve recusar COOKIE_CROSS_SITE invalido', () => {
+    expect(() =>
+      validateEnv({
+        JWT_ACCESS_SECRET: access,
+        JWT_REFRESH_SECRET: refresh,
+        COOKIE_CROSS_SITE: 'yes',
+      }),
+    ).toThrow('COOKIE_CROSS_SITE must be true or false');
+  });
 });

@@ -137,7 +137,9 @@ model RefreshToken {
 
 - `httpOnly: true` — nunca acessível via JavaScript no navegador.
 - `path: '/auth'` — o cookie só é enviado pelo navegador em chamadas para `/auth/*` (login, refresh, logout). Em qualquer outra rota da API, o cookie não trafega — reduz a superfície de exposição, já que nenhuma outra rota depende dele (todas usam `accessToken` via header `Authorization`).
-- `sameSite: 'lax'`, `secure: false` em desenvolvimento (HTTP local). Em produção, com HTTPS, `secure: true` deve ser usado — revisar quando o domínio de produção for definido (seção CORS, abaixo).
+- Atributos de site definidos pela variável `COOKIE_CROSS_SITE` (validada em `validate-env.ts`), nunca derivados de `NODE_ENV`:
+  - `true` (padrão; produção na Vercel, front e API em domínios diferentes com HTTPS): `sameSite: 'none'`, `secure: true`, `partitioned: true`.
+  - `false` (front e API em `http://localhost`, inclusive no Docker local): `sameSite: 'lax'`, `secure: false`, `partitioned: false`.
 - **As mesmas opções usadas ao criar o cookie devem ser usadas ao limpá-lo** (`res.clearCookie`) — divergência entre as opções de criação e limpeza faz o navegador não remover o cookie corretamente.
 
 ### Refresh Token — Rotação

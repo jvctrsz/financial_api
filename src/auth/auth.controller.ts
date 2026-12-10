@@ -8,7 +8,7 @@ import { LoginAuthService } from './services/login-auth.service';
 import { LogoutAuthService } from './services/logout-auth.service';
 import { RefreshAuthService } from './services/refresh-auth.service';
 import { RegisterAuthService } from './services/register-auth.service';
-import { REFRESH_TOKEN_COOKIE_OPTIONS } from './utils/refresh-token-cookie.util';
+import { getRefreshTokenCookieOptions } from './utils/refresh-token-cookie.util';
 
 type RefreshRequest = Request & {
   cookies: {
@@ -67,13 +67,17 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ) {
     await this.logoutAuthService.logout(request.cookies.refreshToken);
-    response.clearCookie('refreshToken', REFRESH_TOKEN_COOKIE_OPTIONS);
+    response.clearCookie('refreshToken', getRefreshTokenCookieOptions());
   }
 
   private setRefreshTokenCookie = (
     response: Response,
     refreshToken: string,
   ) => {
-    response.cookie('refreshToken', refreshToken, REFRESH_TOKEN_COOKIE_OPTIONS);
+    response.cookie(
+      'refreshToken',
+      refreshToken,
+      getRefreshTokenCookieOptions(),
+    );
   };
 }

@@ -1,9 +1,9 @@
-const isProduction = process.env.NODE_ENV === 'production';
-
-export const REFRESH_TOKEN_COOKIE_OPTIONS = {
+export const getRefreshTokenCookieOptions = (
+  crossSite = process.env.COOKIE_CROSS_SITE !== 'false',
+) => ({
   httpOnly: true,
   path: '/auth',
-  partitioned: isProduction,
-  sameSite: isProduction ? ('none' as const) : ('lax' as const),
-  secure: isProduction,
-};
+  partitioned: crossSite,
+  sameSite: crossSite ? ('none' as const) : ('lax' as const),
+  secure: crossSite,
+});

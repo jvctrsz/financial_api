@@ -5,7 +5,7 @@ import { LoginAuthService } from './services/login-auth.service';
 import { LogoutAuthService } from './services/logout-auth.service';
 import { RefreshAuthService } from './services/refresh-auth.service';
 import { RegisterAuthService } from './services/register-auth.service';
-import { REFRESH_TOKEN_COOKIE_OPTIONS } from './utils/refresh-token-cookie.util';
+import { getRefreshTokenCookieOptions } from './utils/refresh-token-cookie.util';
 
 describe('AuthController', () => {
   let registerAuthService: Pick<RegisterAuthService, 'register'>;
@@ -56,7 +56,7 @@ describe('AuthController', () => {
     expect(response.cookie).toHaveBeenCalledWith(
       'refreshToken',
       'refresh-token',
-      REFRESH_TOKEN_COOKIE_OPTIONS,
+      getRefreshTokenCookieOptions(),
     );
   });
 
@@ -79,7 +79,7 @@ describe('AuthController', () => {
     expect(response.cookie).toHaveBeenCalledWith(
       'refreshToken',
       'new-refresh-token',
-      REFRESH_TOKEN_COOKIE_OPTIONS,
+      getRefreshTokenCookieOptions(),
     );
   });
 
@@ -96,7 +96,7 @@ describe('AuthController', () => {
     expect(logoutAuthService.logout).toHaveBeenCalledWith('refresh-token');
     expect(response.clearCookie).toHaveBeenCalledWith(
       'refreshToken',
-      REFRESH_TOKEN_COOKIE_OPTIONS,
+      getRefreshTokenCookieOptions(),
     );
   });
 
@@ -119,7 +119,7 @@ describe('AuthController', () => {
     expect(logoutAuthService.logout).toHaveBeenCalledWith(undefined);
     expect(response.clearCookie).toHaveBeenCalledWith(
       'refreshToken',
-      REFRESH_TOKEN_COOKIE_OPTIONS,
+      getRefreshTokenCookieOptions(),
     );
   });
 });

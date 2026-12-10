@@ -61,6 +61,7 @@ Variáveis presentes no exemplo de ambiente:
 | `JWT_ACCESS_EXPIRES_IN` | Validade do access token; padrão `15m` |
 | `JWT_REFRESH_EXPIRES_IN` | Validade do JWT de refresh; padrão `7d`. O registro no banco expira em 7 dias |
 | `FRONTEND_URL` | Origem explícita permitida pelo CORS |
+| `COOKIE_CROSS_SITE` | Atributos do cookie de refresh. `true` (padrão): `SameSite=None; Secure; Partitioned`, para front e API em domínios diferentes com HTTPS (Vercel). `false`: `SameSite=Lax`, sem `Secure`, para front e API em `http://localhost` (o `docker-compose.yml` já usa `false`) |
 | `REDIS_URL` | Obrigatória. Redis do rate limiting e do bloqueio de login (local: `redis://localhost:6379`; produção: Upstash, `rediss://...`) |
 | `TRUST_PROXY` | Quantidade de proxies confiáveis na frente da API; padrão `0`. Na Vercel use `1` |
 | `PORT` | Porta HTTP da API; padrão `3000` |
