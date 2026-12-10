@@ -129,9 +129,29 @@ npm run build
 npx prisma validate
 ```
 
-A suíte unitária atual possui 60 suites e 346 testes (1 pulado sem Redis). Ainda não há cenários E2E:
-`test/jest-e2e.json` e o script `npm run test:e2e` estão reservados para a suíte com
-Postgres real prevista no TODO (Etapa 9).
+A suíte unitária atual possui 71 suites e 408 testes (1 pulado sem Redis).
+
+### Testes E2E (Postgres e Redis reais)
+
+```bash
+docker compose -f docker-compose.e2e.yml up -d --wait
+npm run test:e2e
+```
+
+A suíte sobe a aplicação Nest completa e faz requisições HTTP reais contra um Postgres 16
+e um Redis em containers isolados (portas 55433/56380, dados em `tmpfs`). As migrations
+são aplicadas no setup, e a suíte se recusa a rodar se `E2E_DATABASE_URL`/`E2E_REDIS_URL`
+apontarem para um host que não seja local, porque ela apaga dados.
+
+São 3 suites e 10 cenários:
+
+- `auth`: registro sem vazar hash de senha, login, rota protegida, refresh, logout e senha errada.
+- `finance`: fluxo completo de salário, períodos, gastos fixos, parcelamento, relatórios
+  e validações de valor/quantidade de parcelas.
+- `isolation`: isolamento entre usuários. Um segundo usuário não vê nas listagens os
+  cartões, categorias, salários e transações do primeiro, e recebe 400/404 ao tentar ler
+  relatórios, excluir, marcar como pago ou usar a categoria de outro usuário. O teste
+  também confirma que os dados do dono continuam intactos depois das tentativas.
 
 O script `npm run lint` executa ESLint com `--fix` e pode modificar arquivos.
 
